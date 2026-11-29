@@ -9,6 +9,10 @@ Application web pour préparer ses courses de la semaine.
 4. **Goûts** – aliments aimés / pas aimés, cuisines préférées, régime et allergies, curseur healthy ↔ plaisir, temps de cuisine, budget
 5. **Récap** – résumé modifiable
 6. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
+7. **Courses** – après validation des menus : liste de courses qui additionne les ingrédients de tous les repas,
+   adapte les quantités au foyer (enfant = 0,6 portion, recettes d'origine pour 4) et range tout par rayon
+   (fruits & légumes, boucherie, poissonnerie, crèmerie, épicerie, boulangerie, placard). Cases à cocher,
+   articles perso, copier / partager / imprimer.
 
 ## Recettes
 Les recettes viennent de [TheMealDB](https://www.themealdb.com) (gratuit, sans clé). L'appli télécharge le catalogue

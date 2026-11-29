@@ -153,7 +153,25 @@ const ING_FR = {
   "chicken stock cube": "cube de bouillon de volaille", "stock cube": "cube de bouillon", "egg yolk": "jaune d'œuf",
   "beef mince": "bœuf haché", "pork mince": "porc haché", "chicken legs": "cuisses de poulet", "fennel seeds": "graines de fenouil",
   "mustard seeds": "graines de moutarde", "cumin seeds": "graines de cumin", "plain yogurt": "yaourt nature", "tomato paste": "concentré de tomate",
-  "parmesan cheese": "parmesan", "grated parmesan": "parmesan râpé", "cheddar": "cheddar", "goats cheese": "fromage de chèvre", "free-range eggs": "œufs plein air", "baking powder": "levure chimique", "yeast": "levure",
+  "caster sugar": "sucre en poudre", "egg white": "blanc d'œuf", "sage": "sauge", "red cabbage": "chou rouge", "daikon radish": "radis blanc (daikon)",
+  "chicken liver": "foies de volaille", "baguette": "baguette", "onion salt": "sel à l'oignon", "celery salt": "sel de céleri",
+  "granulated sugar": "sucre", "golden caster sugar": "sucre blond", "potato starch": "fécule de pomme de terre", "dijon mustard": "moutarde de Dijon",
+  "apple cider vinegar": "vinaigre de cidre", "allspice": "piment de la Jamaïque", "chili powder": "piment en poudre", "sriracha": "sriracha",
+  "galangal paste": "pâte de galanga", "sake": "saké", "icing sugar": "sucre glace", "squash": "courge", "butternut squash": "courge butternut",
+  "asparagus": "asperges", "lemongrass stalks": "tiges de citronnelle", "lime leaves": "feuilles de combava", "lasagne sheets": "feuilles de lasagne",
+  "passata": "coulis de tomate", "mozzarella balls": "boules de mozzarella", "pecorino": "pecorino", "galangal": "galanga",
+  "red pepper flakes": "piment en flocons", "chilli flakes": "piment en flocons", "bowtie pasta": "farfalle", "pizza dough": "pâte à pizza",
+  "puff pastry": "pâte feuilletée", "shortcrust pastry": "pâte brisée", "oyster mushrooms": "pleurotes", "birds-eye chillies": "piments oiseau",
+  "red chilli": "piment rouge", "green chilli": "piment vert", "hotsauce": "sauce piquante", "hot sauce": "sauce piquante", "shallot": "échalote",
+  "challots": "échalotes", "swede": "rutabaga", "turnips": "navets", "celeriac": "céleri-rave", "marjoram": "marjolaine", "coconut": "noix de coco",
+  "tamarind paste": "pâte de tamarin", "sweet chilli sauce": "sauce chili douce", "bamboo shoots": "pousses de bambou", "bean sprouts": "pousses de soja",
+  "pak choi": "pak choï", "bok choy": "pak choï", "baby spinach": "pousses d'épinards", "rocket": "roquette", "watercress": "cresson",
+  "frozen peas": "petits pois surgelés", "egg noodles": "nouilles aux œufs", "udon noodles": "nouilles udon", "sesame oil": "huile de sésame",
+  "chicken breast": "blanc de poulet", "chicken thigh": "haut de cuisse de poulet", "red pepper": "poivron rouge", "garlic": "ail", "egg": "œufs",
+  "salt": "sel", "pepper": "poivre", "flour": "farine", "double cream": "crème entière", "minced beef": "bœuf haché", "chopped tomatoes": "tomates concassées",
+  "spring onion": "oignon nouveau", "coriander": "coriandre", "parsley": "persil", "basil": "basilic", "lemon": "citron", "lime": "citron vert",
+  "mushrooms": "champignons", "courgettes": "courgettes", "aubergine": "aubergine", "prawns": "crevettes", "greek yogurt": "yaourt grec",
+  "vegetable oil": "huile végétale", "bay leaf": "laurier", "red onion": "oignon rouge", "parmesan cheese": "parmesan", "grated parmesan": "parmesan râpé", "cheddar": "cheddar", "goats cheese": "fromage de chèvre", "free-range eggs": "œufs plein air", "baking powder": "levure chimique", "yeast": "levure",
 };
 
 const UNIT_FR = [
@@ -183,7 +201,7 @@ function measureFr(m) {
 
 function ingredientFr(name) {
   const k = name.trim().toLowerCase();
-  return ING_FR[k] || name.trim();
+  return ING_FR[k] || cachedTranslation(k) || name.trim();
 }
 
 // ---------- Catalogue ----------

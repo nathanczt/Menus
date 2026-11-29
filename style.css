@@ -201,3 +201,25 @@ summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
 @media (max-width: 480px) {
   .meal img { width: 64px; height: 64px; }
 }
+
+/* Liste de courses */
+button.wide { width: 100%; margin-top: 14px; padding: 12px; }
+.aisle h2 { font-size: 1.1rem; margin-bottom: 8px; }
+.shop { list-style: none; padding: 0; margin: 0; }
+.shop li { position: relative; padding: 9px 0; border-top: 1px solid var(--border); }
+.shop li:first-child { border-top: none; }
+.shop label { display: flex; align-items: center; gap: 10px; cursor: pointer; padding-right: 28px; }
+.shop input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); flex-shrink: 0; }
+.shop-name { flex: 1; font-weight: 500; }
+.shop-qty { color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.shop-for { font-size: .75rem; color: var(--muted); margin: 2px 0 0 32px; }
+.shop li.checked .shop-name, .shop li.checked .shop-qty { text-decoration: line-through; opacity: .5; }
+.shop .link { position: absolute; right: 0; top: 6px; border: none; background: none; color: var(--muted); }
+.pantry { opacity: .92; }
+@media print {
+  header, .no-print, .planning-tools, .add-row, .credits, button { display: none !important; }
+  body { background: #fff; color: #000; }
+  .card { border: none; padding: 0 0 8px; margin: 0; break-inside: avoid; }
+  .shop-for { display: none; }
+  .shop li { padding: 3px 0; }
+}

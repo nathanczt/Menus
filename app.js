@@ -1,5 +1,5 @@
 // Menus – assistant de courses
-// Étapes : 1. Foyer  2. Planning  3. Magasin  4. Goûts  5. Récap  6. Menus
+// Étapes : 1. Foyer  2. Planning  3. Magasin  4. Goûts  5. Récap  6. Menus  7. Courses
 
 const STORAGE_KEY = "menus-state-v1";
 
@@ -73,6 +73,8 @@ function defaultState() {
     menu: null, // { "Lundi-soir": idRecette }
     menuMeals: {}, // idRecette -> recette (copie locale)
     menuSig: null,
+    shopChecked: {}, // article -> true quand il est dans le caddie
+    shopExtra: [], // articles ajoutés à la main
   };
 }
 
@@ -638,14 +640,21 @@ async function drawMenus() {
       ${repeats ? `<p class="hint">⚠️ Peu de recettes correspondent à tous tes critères : certaines reviennent plusieurs fois.</p>` : ""}
       <div class="nav">
         <button data-go="5">← Récap</button>
-        <button class="primary" id="regen">🔀 Tout régénérer</button>
+        <button id="regen">🔀 Tout régénérer</button>
       </div>
+      <button class="primary wide" data-validate>✅ Valider ces menus et faire la liste de courses</button>
     </section>
     ${days}
+    <section class="card">
+      <h2>Ces menus te conviennent ?</h2>
+      <p class="hint">Change les repas qui ne te plaisent pas avec 🔄, puis valide pour obtenir ta liste de courses.</p>
+      <button class="primary wide" data-validate>✅ Valider et faire la liste de courses</button>
+    </section>
     <p class="hint credits">Recettes : <a href="https://www.themealdb.com" target="_blank" rel="noopener">TheMealDB</a> (en anglais, traduction automatique MyMemory). Temps, coût et côté healthy/plaisir sont estimés automatiquement.</p>`;
 
   app.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => goTo(Number(b.dataset.go)); });
-  app.querySelector("#regen").onclick = () => { state.menuSig = null; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
+  app.querySelectorAll("[data-validate]").forEach((b) => { b.onclick = () => goTo(7); });
+  app.querySelector("#regen").onclick = () => { state.menuSig = null; state.shopChecked = {}; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
   app.querySelectorAll("[data-swap]").forEach((b) => { b.onclick = () => swapMeal(b.dataset.swap, b); });
   app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
 
@@ -713,9 +722,171 @@ async function translateInstructions(id, btn) {
   }
 }
 
+// ---------- Étape 7 : Liste de courses ----------
+function shoppingData() {
+  const byId = {};
+  DAYS.forEach((d) => MEALS.forEach((meal) => {
+    if (!state.planning[d][meal.id]) return;
+    const id = state.menu && state.menu[d + "-" + meal.id];
+    const m = id && state.menuMeals[id];
+    if (!m) return;
+    (byId[id] = byId[id] || { meal: m, slots: [] }).slots.push(d + " " + meal.label.toLowerCase());
+  }));
+  const items = buildShoppingList(Object.values(byId), portionsOf(state));
+  state.shopExtra.forEach((name) => items.push({ key: "perso:" + name, name, aisle: "autres", qtyText: "", recipes: [], custom: true }));
+  return { byId, items };
+}
+
+function rawItemName(it) {
+  if (it.custom) return it.name;
+  const fr = ingredientFr(it.key);
+  return fr !== it.key ? fr : ingredientFr(it.name);
+}
+
+function itemName(it) {
+  const n = rawItemName(it);
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+function sortedAisle(items, aisleId) {
+  return items.filter((it) => it.aisle === aisleId).sort((x, y) => itemName(x).localeCompare(itemName(y), "fr"));
+}
+
+function shoppingText(items) {
+  const lines = [`🛒 Liste de courses – ${storeName()} (${state.people} pers.)`];
+  AISLES.forEach((a) => {
+    const list = sortedAisle(items, a.id).filter((it) => !state.shopChecked[it.key]);
+    if (!list.length) return;
+    lines.push("", a.label.toUpperCase());
+    list.forEach((it) => lines.push(`☐ ${itemName(it)}${it.qtyText ? " : " + it.qtyText : ""}`));
+  });
+  return lines.join("\n");
+}
+
+function renderShopping() {
+  if (!state.menu) return goTo(6);
+  const { byId, items } = shoppingData();
+  const titleOf = (id) => byId[id] ? mealTitle(byId[id].meal) : "";
+  const toBuy = items.filter((it) => it.aisle !== "placard");
+  const checkedCount = items.filter((it) => state.shopChecked[it.key]).length;
+  const portions = String(Math.round(portionsOf(state) * 10) / 10).replace(".", ",");
+
+  const sections = AISLES.map((a) => {
+    const list = sortedAisle(items, a.id);
+    if (!list.length) return "";
+    return `
+      <section class="card aisle ${a.id === "placard" ? "pantry" : ""}">
+        <h2>${a.label}</h2>
+        <ul class="shop">
+          ${list.map((it) => `
+            <li class="${state.shopChecked[it.key] ? "checked" : ""}">
+              <label>
+                <input type="checkbox" data-key="${esc(it.key)}" ${state.shopChecked[it.key] ? "checked" : ""}>
+                <span class="shop-name" data-name="${esc(it.key)}">${esc(itemName(it))}</span>
+                <span class="shop-qty">${esc(it.qtyText)}</span>
+              </label>
+              ${it.custom ? `<button class="small link" data-del="${esc(it.name)}" aria-label="Supprimer">✕</button>` : ""}
+              ${it.recipes.length ? `<div class="shop-for">${it.recipes.map((id) => esc(titleOf(id))).join(" · ")}</div>` : ""}
+            </li>`).join("")}
+        </ul>
+      </section>`;
+  }).join("");
+
+  app.innerHTML = `
+    <section class="card">
+      <h2>🛒 Ta liste de courses</h2>
+      <p class="hint">Chez <strong>${esc(storeName())}</strong> · ${Object.keys(byId).length} recettes · quantités pour ${portions} portions par repas
+        (les recettes d'origine sont prévues pour ${RECIPE_SERVINGS}).</p>
+      <p class="total">${toBuy.length} articles · ${checkedCount} cochés</p>
+      <div class="planning-tools">
+        <button class="small" id="copy">📋 Copier</button>
+        ${navigator.share ? `<button class="small" id="share">📤 Partager</button>` : ""}
+        <button class="small" id="print">🖨️ Imprimer</button>
+        <button class="small" id="uncheck">↺ Tout décocher</button>
+      </div>
+      <div class="add-row">
+        <input type="text" id="extra" placeholder="Ajouter un article (ex : papier toilette)">
+        <button type="button" id="extraBtn">Ajouter</button>
+      </div>
+      <p class="hint" id="copied"></p>
+    </section>
+    ${sections}
+    <div class="nav no-print">
+      <button data-go="6">← Revenir aux menus</button>
+      <button id="reset">Nouvelle semaine</button>
+    </div>
+    <p class="hint credits">Quantités calculées automatiquement à partir des recettes : vérifie les produits du placard avant de partir.</p>`;
+
+  app.querySelectorAll("[data-key]").forEach((cb) => {
+    cb.onchange = () => {
+      if (cb.checked) state.shopChecked[cb.dataset.key] = true; else delete state.shopChecked[cb.dataset.key];
+      cb.closest("li").classList.toggle("checked", cb.checked);
+      saveState();
+      app.querySelector(".total").textContent = `${toBuy.length} articles · ${items.filter((it) => state.shopChecked[it.key]).length} cochés`;
+    };
+  });
+  const addExtra = () => {
+    const v = app.querySelector("#extra").value.trim();
+    if (!v || state.shopExtra.includes(v)) return;
+    state.shopExtra.push(v);
+    saveState();
+    keepScroll(renderShopping);
+    app.querySelector("#extra").focus();
+  };
+  app.querySelector("#extraBtn").onclick = addExtra;
+  app.querySelector("#extra").onkeydown = (e) => { if (e.key === "Enter") addExtra(); };
+  app.querySelectorAll("[data-del]").forEach((b) => {
+    b.onclick = () => {
+      state.shopExtra = state.shopExtra.filter((x) => x !== b.dataset.del);
+      delete state.shopChecked["perso:" + b.dataset.del];
+      saveState();
+      keepScroll(renderShopping);
+    };
+  });
+  app.querySelector("#copy").onclick = async () => {
+    const text = shoppingText(items);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (err) { /* ignore */ }
+      ta.remove();
+    }
+    app.querySelector("#copied").textContent = "✅ Liste copiée (articles non cochés) : colle-la dans tes notes ou un message.";
+  };
+  const share = app.querySelector("#share");
+  if (share) share.onclick = () => navigator.share({ title: "Liste de courses", text: shoppingText(items) }).catch(() => {});
+  app.querySelector("#print").onclick = () => window.print();
+  app.querySelector("#uncheck").onclick = () => { state.shopChecked = {}; saveState(); keepScroll(renderShopping); };
+  app.querySelector("[data-go]").onclick = () => goTo(6);
+  app.querySelector("#reset").onclick = () => {
+    if (confirm("Recommencer une nouvelle semaine ? Tes goûts sont conservés, les menus et la liste sont effacés.")) {
+      state.menu = null; state.menuMeals = {}; state.menuSig = null; state.shopChecked = {}; state.shopExtra = [];
+      goTo(2);
+    }
+  };
+
+  translateItemNames(items);
+}
+
+// Traduit en français les ingrédients absents du dictionnaire (MyMemory, si le quota le permet)
+async function translateItemNames(items) {
+  for (const it of items) {
+    const raw = rawItemName(it);
+    if (it.custom || (raw !== it.name && raw !== it.key)) continue;
+    try {
+      const fr = await translate(it.key);
+      app.querySelectorAll(`[data-name="${CSS.escape(it.key)}"]`).forEach((el) => { el.textContent = fr.charAt(0).toUpperCase() + fr.slice(1); });
+    } catch (e) {
+      return;
+    }
+  }
+}
+
 function render() {
   updateSteps();
-  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus }[state.step] || renderPeople)();
+  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus, 7: renderShopping }[state.step] || renderPeople)();
 }
 
 // Permet de cliquer sur les étapes déjà faites
