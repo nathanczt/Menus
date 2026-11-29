@@ -408,3 +408,79 @@ summary { cursor: pointer; font-size: .92rem; font-weight: 800; color: var(--acc
   .shop li { padding: 3px 0; }
   .shop-qty { background: none; color: #000; }
 }
+
+/* Hors ligne */
+#offline {
+  position: sticky; top: 0; z-index: 50; text-align: center; font-weight: 700; font-size: .88rem;
+  padding: 8px 12px; background: var(--honey-soft); color: var(--honey); border-bottom: 1px solid var(--border);
+}
+
+/* Favoris */
+.meal-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.rate.on-fav { background: var(--berry-soft); border-color: var(--berry); color: var(--berry); }
+.rate.on-ban { background: var(--card-2); border-color: var(--muted); color: var(--muted); }
+#toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
+  max-width: min(92vw, 460px); padding: 12px 16px; border-radius: 14px; z-index: 100;
+  background: var(--text); color: var(--card); font-weight: 700; font-size: .9rem; text-align: center;
+  box-shadow: 0 12px 30px -10px rgba(0,0,0,.5); transition: transform .25s, opacity .25s;
+}
+#toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+/* Alternatives (🔄 Changer) */
+.alts { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--border); }
+.alts-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .92rem; }
+.alt { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px; margin-top: 6px; background: var(--card); border-radius: 12px; }
+.alt img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--card-2); }
+.alt-text { display: flex; flex-direction: column; min-width: 0; }
+.alt-label { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.alt-title { font-weight: 700; line-height: 1.25; }
+.alt-sub { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.alt-sub .badge { padding: 0 6px; }
+
+/* Batch cooking */
+.batch { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--honey-soft); cursor: pointer; }
+.batch input { width: 22px; height: 22px; accent-color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+.batch .hint { margin: 0; }
+.meal.leftover { opacity: .9; }
+.meal.leftover img { width: 64px; height: 64px; filter: saturate(.8); }
+.meal.leftover .meal-label { background: var(--honey-soft); color: var(--honey); }
+
+/* Mode cuisine */
+body.cooking { overflow: hidden; }
+.cook {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  animation: rise .25s ease both;
+}
+.cook-top button { white-space: nowrap; flex-shrink: 0; }
+.cook-top { display: flex; align-items: center; gap: 12px; max-width: 760px; width: 100%; margin: 0 auto; }
+.cook-title { font-family: var(--font-title); font-weight: 700; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cook-timers { display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; width: 100%; margin: 10px auto 0; }
+.cook-timers:empty { display: none; }
+.timer { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px 6px 12px; border-radius: 999px; background: var(--sky-soft); color: var(--sky); font-weight: 700; font-size: .9rem; }
+.timer .link { border: none; background: none; color: inherit; padding: 2px 8px; }
+.timer.ring { background: var(--berry); color: #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { transform: scale(1.04); } }
+.cook-body { flex: 1; overflow: auto; max-width: 760px; width: 100%; margin: 14px auto; padding: 22px 20px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.cook-step-label { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-bottom: 12px; }
+.cook-step { font-size: clamp(1.25rem, 4.6vw, 1.7rem); line-height: 1.5; font-weight: 600; margin: 0; }
+.cook-timer-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.cook-ing { list-style: none; padding: 0; margin: 10px 0 16px; }
+.cook-ing li { padding: 8px 0; border-top: 1px dashed var(--border); font-size: 1.05rem; }
+.cook-ing label { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+.cook-ing input { width: 22px; height: 22px; accent-color: var(--sage); flex-shrink: 0; }
+.cook-ing input:checked + span { text-decoration: line-through; opacity: .5; }
+.cook-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 760px; width: 100%; margin: 0 auto; }
+.cook-nav button { padding: 14px 18px; font-size: 1rem; }
+.cook-progress { font-weight: 800; color: var(--muted); }
+
+/* Synchronisation */
+.sync-status { margin: 8px 0 4px; }
+.sync-steps { padding-left: 20px; font-size: .92rem; }
+.sync-steps li { margin: 6px 0; }
+.sync-steps a { color: var(--accent); font-weight: 700; }
+input[type=password] { font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2); color: var(--text); width: 100%; }
+
+.meta .vf { background: var(--sky-soft) !important; color: var(--sky); font-weight: 800; }

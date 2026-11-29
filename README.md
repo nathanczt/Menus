@@ -22,8 +22,18 @@ et s'ouvre sur deux onglets :
 
 Revalider après avoir changé un repas met à jour la même semaine ; « Préparer une nouvelle semaine » en crée une autre.
 
+## Autres fonctions
+- **🍱 Cuisiner en double** (étape Planning) : le dîner sert aussi pour le midi du lendemain ; quantités doublées dans la liste.
+- **❤️ / 👎** sur chaque recette : les favoris reviennent plus souvent (liste dans Mes semaines), les 👎 ne reviennent plus.
+- **🔄 Changer** propose des alternatives : plus rapide, plus healthy, moins chère, surprise.
+- **👩‍🍳 Mode cuisine** : étapes en grand une par une, minuteurs détectés automatiquement, écran qui reste allumé.
+- **🔄 Synchroniser et partager** (Mes semaines) : semaines, cases cochées et favoris synchronisés entre appareils
+  et avec le foyer, via un Gist privé GitHub (clé limitée aux Gists) et un lien d'invitation.
+- **📴 Hors ligne** : l'appli et les semaines enregistrées s'ouvrent sans réseau (service worker).
+
 ## Recettes
-Les recettes viennent de [TheMealDB](https://www.themealdb.com) (gratuit, sans clé). L'appli télécharge le catalogue
+Les recettes viennent du [Livre de cuisine de Wikibooks](https://fr.wikibooks.org/wiki/Livre_de_cuisine)
+(en français, CC BY-SA, privilégiées par défaut) et de [TheMealDB](https://www.themealdb.com) (gratuit, sans clé). L'appli télécharge le catalogue
 (~500 plats principaux, mis en cache une semaine), filtre selon le régime, les allergies et ce que tu n'aimes pas,
 puis classe les recettes selon tes goûts, tes cuisines préférées, le curseur healthy/plaisir, le temps de cuisine,
 les enfants et le budget. Les titres et les étapes sont traduits en français avec [MyMemory](https://mymemory.translated.net)

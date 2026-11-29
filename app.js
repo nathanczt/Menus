@@ -69,11 +69,17 @@ function defaultState() {
     diets: [],
     balance: 3, // 0 = 100% healthy, 6 = 100% plaisir
     cookTime: "normal",
+    preferFr: true, // 🇫🇷 privilégier les recettes en français
     budget: "",
     menu: null, // { "Lundi-soir": idRecette }
     menuMeals: {}, // idRecette -> recette (copie locale)
     menuSig: null,
     fridge: [], // restes : [{ name, qty, unit }]
+    batch: false, // 🍱 dîner en double pour le midi du lendemain
+    ratings: {}, // idRecette -> 1 (❤️ favori) ou -1 (👎 plus jamais)
+    favMeals: {}, // copies des recettes favorites
+    ratingTs: {}, // horodatage des notes (synchronisation)
+    deletedWeeks: {}, // semaines supprimées (synchronisation)
     menuGenId: null, // identifiant de la génération de menus en cours
     currentWeekId: null, // semaine enregistrée correspondante
     view: null, // { id, tab } pour "Mes semaines"
@@ -99,6 +105,11 @@ const app = document.getElementById("app");
 
 function esc(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function leftoverCount(st = state) {
+  if (!st.batch) return 0;
+  return DAYS.filter((d, i) => i > 0 && st.planning[d].midi && st.planning[DAYS[i - 1]].soir).length;
 }
 
 function mealCount() {
@@ -203,7 +214,13 @@ function renderPlanning() {
         <button class="small" data-fill="none">Tout décocher</button>
       </div>
 
-      <p class="total">${n} repas à préparer cette semaine, soit ${n * state.people} portions.</p>
+      <label class="batch">
+        <input type="checkbox" id="batch" ${state.batch ? "checked" : ""}>
+        <span><strong>🍱 Cuisiner en double</strong><br>
+          <span class="hint">Le dîner est préparé en double quantité et sert aussi pour le midi du lendemain (quand les deux sont cochés).</span></span>
+      </label>
+
+      <p class="total">${n} repas à préparer cette semaine, soit ${n * state.people} portions${leftoverCount() ? ` · ${leftoverCount()} midi${leftoverCount() > 1 ? "s" : ""} avec les restes → ${n - leftoverCount()} recettes à cuisiner` : ""}.</p>
 
       <div class="nav">
         <button id="prev">← Retour</button>
@@ -230,6 +247,7 @@ function renderPlanning() {
       renderPlanning();
     };
   });
+  app.querySelector("#batch").onchange = (e) => { state.batch = e.target.checked; saveState(); keepScroll(renderPlanning); };
   app.querySelector("#prev").onclick = () => goTo(1);
   app.querySelector("#next").onclick = () => goTo(3);
 }
@@ -316,6 +334,14 @@ function renderTastes() {
     </section>
 
     <section class="card">
+      <label class="batch">
+        <input type="checkbox" id="preferFr" ${state.preferFr !== false ? "checked" : ""}>
+        <span><strong>🇫🇷 Privilégier les recettes en français</strong><br>
+          <span class="hint">Recettes du Livre de cuisine de Wikibooks, mélangées aux recettes du monde (en anglais, traduites automatiquement).</span></span>
+      </label>
+    </section>
+
+    <section class="card">
       <h2>Healthy ou plaisir ?</h2>
       <div class="slider-wrap">
         <input type="range" id="balance" min="0" max="6" step="1" value="${state.balance}">
@@ -388,6 +414,7 @@ function renderTastes() {
     };
   });
 
+  app.querySelector("#preferFr").onchange = (e) => { state.preferFr = e.target.checked; saveState(); };
   app.querySelector("#balance").oninput = (e) => {
     state.balance = Number(e.target.value);
     app.querySelector("#balanceLabel").textContent = BALANCE_LABELS[state.balance];
@@ -516,7 +543,7 @@ const skipped = {}; // recettes déjà refusées par créneau (session)
 function menuSignature() {
   const { people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget } = state;
   const fridge = state.fridge.filter((f) => f.name.trim());
-  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget, fridge });
+  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget, fridge, batch: state.batch, preferFr: state.preferFr });
 }
 
 function plainMeal(m) {
@@ -527,9 +554,13 @@ function plainMeal(m) {
 async function loadCatalog() {
   if (catalog) return catalog;
   const bar = () => app.querySelector("#progress");
-  catalog = await fetchCatalog((done, total) => {
-    if (bar()) bar().textContent = `Recherche des recettes… ${Math.round((done / total) * 100)} %`;
-  });
+  let pEn = 0, pFr = 0;
+  const show = () => { if (bar()) bar().textContent = `Recherche des recettes sur internet… ${Math.round(((pEn + pFr) / 2) * 100)} %`; };
+  const [en, fr] = await Promise.all([
+    fetchCatalog((d, t) => { pEn = d / t; show(); }),
+    fetchFrenchCatalog((d, t) => { pFr = d / t; show(); }).catch(() => []),
+  ]);
+  catalog = [...en, ...fr];
   return catalog;
 }
 
@@ -590,7 +621,21 @@ function healthBadge(h) {
 }
 
 function mealTitle(m) {
+  if (m.lang === "fr") return m.name;
   return cachedTranslation(m.name) || m.name;
+}
+
+function leftoverHtml(label, srcKey, src) {
+  const [day] = srcKey.split("-");
+  return `
+    <article class="meal leftover">
+      <img src="${esc(thumbOf(src))}" alt="" loading="lazy">
+      <div class="meal-body">
+        <div class="meal-label">${label} · 🍱 restes</div>
+        <h3 class="meal-title" data-title="${esc(src.id)}">${esc(mealTitle(src))}</h3>
+        <p class="hint">Les restes du ${day.toLowerCase()} soir : rien à cuisiner, juste à réchauffer.</p>
+      </div>
+    </article>`;
 }
 
 function mealHtml(slotKey, label, m, ctx, opts = {}) {
@@ -603,31 +648,35 @@ function mealHtml(slotKey, label, m, ctx, opts = {}) {
   const googleTr = m.source ? `https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(m.source)}` : "";
   return `
     <article class="meal" data-slot="${slotKey}">
-      <img src="${esc(m.thumb)}/medium" alt="" loading="lazy">
+      <img src="${esc(thumbOf(m, "medium"))}" alt="" loading="lazy">
       <div class="meal-body">
-        <div class="meal-label">${label}</div>
+        <div class="meal-label">${label}${opts.feeds ? " · 🍱 en double" : ""}</div>
         <h3 class="meal-title" data-title="${esc(m.id)}">${esc(mealTitle(m))}</h3>
         <div class="meta">
           <span>⏱ ≈ ${a.time} min</span>
           ${cuisine ? `<span>${esc(cuisine)}</span>` : ""}
           <span>${esc(CATEGORY_FR[m.cat] || m.cat)}</span>
+          ${m.lang === "fr" ? `<span class="vf">🇫🇷 En français</span>` : ""}
           ${healthBadge(a.health)}
           <span>≈ ${(a.cost * ctx.factor).toFixed(2).replace(".", ",")} € / pers.</span>
         </div>
         ${fromFridge.length ? `<div class="why fridge">🧊 Utilise ton frigo : ${fromFridge.map(esc).join(", ")}</div>` : ""}
         ${why.length ? `<div class="why">👍 Tu aimes : ${why.map(esc).join(", ")}</div>` : ""}
-        ${opts.readonly ? "" : `<div class="meal-actions">
-          <button class="small" data-swap="${slotKey}">🔄 Changer</button>
-        </div>`}
+        <div class="meal-actions">
+          ${opts.readonly ? "" : `<button class="small" data-swap="${slotKey}">🔄 Changer</button>`}
+          <button class="small" data-cook="${esc(m.id)}" data-portions="${portions * (opts.feeds ? 2 : 1)}">👩‍🍳 Cuisiner</button>
+          ${rateButtons(m.id)}
+        </div>
         <details>
           <summary>📖 Voir la recette</summary>
-          <p class="hint">Recette d'origine (souvent pour 4 personnes). Toi : ${String(Math.round(portions * 10) / 10).replace(".", ",")} portions.</p>
+          <p class="hint">Recette d'origine ${m.lang === "fr" ? "pour " + (m.servings || 4) : "souvent pour 4"} personnes. Toi : ${String(Math.round(portions * (opts.feeds ? 2 : 1) * 10) / 10).replace(".", ",")} portions${opts.feeds ? " (🍱 en double : la moitié pour demain midi)" : ""}.</p>
           <ul class="ing">
-            ${m.ing.map(([n, q]) => `<li><strong>${esc(ingredientFr(n))}</strong>${q ? " — " + esc(measureFr(q)) : ""}</li>`).join("")}
+            ${ingredientList(m).map(([n, q]) => `<li><strong>${esc(n)}</strong>${q ? " — " + esc(q) : ""}</li>`).join("")}
           </ul>
           <div class="instr" data-instr="${esc(m.id)}">${esc(translatedInstr || m.instr).replace(/\n+/g, "<br>")}</div>
           <div class="links">
-            ${translatedInstr ? "" : `<button class="small" data-translate="${esc(m.id)}">🇫🇷 Traduire les étapes</button>`}
+            <button class="small primary" data-cook="${esc(m.id)}" data-portions="${portions * (opts.feeds ? 2 : 1)}">👩‍🍳 Mode cuisine</button>
+            ${translatedInstr || m.lang === "fr" ? "" : `<button class="small" data-translate="${esc(m.id)}">🇫🇷 Traduire les étapes</button>`}
             ${m.source ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">Recette originale ↗</a>` : ""}
             ${googleTr ? `<a href="${esc(googleTr)}" target="_blank" rel="noopener">Page traduite ↗</a>` : ""}
             ${m.youtube ? `<a href="${esc(m.youtube)}" target="_blank" rel="noopener">Vidéo ↗</a>` : ""}
@@ -648,10 +697,16 @@ async function drawMenus() {
   const days = DAYS.map((d) => {
     const items = MEALS.filter((m) => state.planning[d][m.id]).map((meal) => {
       const key = d + "-" + meal.id;
+      const slot = ctx.slots.find((x) => x.key === key);
+      if (slot && slot.leftoverOf) {
+        const src = state.menuMeals[state.menu[slot.leftoverOf]];
+        if (src) total += analyse(src).cost * ctx.factor * portions;
+        return src ? leftoverHtml(meal.label, slot.leftoverOf, src) : "";
+      }
       const m = state.menuMeals[state.menu[key]];
       if (!m) return `<p class="hint">${meal.label} : aucune recette trouvée.</p>`;
       total += analyse(m).cost * ctx.factor * portions;
-      return mealHtml(key, meal.label, m, ctx);
+      return mealHtml(key, meal.label, m, ctx, { feeds: slot && slot.feeds });
     });
     return items.length ? `<section class="card day"><h2>${d}</h2>${items.join("")}</section>` : "";
   }).join("");
@@ -677,7 +732,8 @@ async function drawMenus() {
       <p class="hint">Change les repas qui ne te plaisent pas avec 🔄, puis valide : menus, recettes et liste de courses sont enregistrés dans 📚 Mes semaines.</p>
       <button class="primary wide" data-validate>${isSavedWeek() ? "✅ Mettre à jour la semaine enregistrée" : "✅ Valider et faire la liste de courses"}</button>
     </section>
-    <p class="hint credits">Recettes : <a href="https://www.themealdb.com" target="_blank" rel="noopener">TheMealDB</a> (en anglais, traduction automatique MyMemory). Temps, coût et côté healthy/plaisir sont estimés automatiquement.</p>`;
+    <p class="hint credits">Recettes : <a href="https://fr.wikibooks.org/wiki/Livre_de_cuisine" target="_blank" rel="noopener">Livre de cuisine de Wikibooks</a> (en français, CC BY-SA)
+      et <a href="https://www.themealdb.com" target="_blank" rel="noopener">TheMealDB</a> (en anglais, traduction automatique MyMemory). Temps, coût et côté healthy/plaisir sont estimés automatiquement.</p>`;
 
   app.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => goTo(Number(b.dataset.go)); });
   app.querySelectorAll("[data-validate]").forEach((b) => {
@@ -690,6 +746,7 @@ async function drawMenus() {
   translateTitles();
 }
 
+// 🔄 Changer : propose plusieurs alternatives (plus rapide, plus healthy, moins chère, surprise)
 async function swapMeal(slotKey, btn) {
   btn.disabled = true;
   btn.textContent = "Recherche…";
@@ -701,9 +758,9 @@ async function swapMeal(slotKey, btn) {
     const slot = ctx.slots[slotIdx];
     const prevKey = slotIdx > 0 ? ctx.slots[slotIdx - 1].key : null;
     const prev = prevKey ? state.menuMeals[state.menu[prevKey]] : null;
-    const current = state.menu[slotKey];
+    const current = state.menuMeals[state.menu[slotKey]];
     skipped[slotKey] = skipped[slotKey] || new Set();
-    skipped[slotKey].add(current);
+    skipped[slotKey].add(current.id);
     const used = new Set(Object.values(state.menu));
     // stock du frigo restant après les autres repas de la semaine
     resetFridge(ctx);
@@ -711,17 +768,55 @@ async function swapMeal(slotKey, btn) {
       const other = sl.key !== slotKey && state.menuMeals[state.menu[sl.key]];
       if (other) consumeFridge(other, ctx);
     });
-    let meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]);
-    if (!meal) { skipped[slotKey] = new Set([current]); meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]); }
-    if (meal) {
-      state.menu[slotKey] = meal.id;
-      state.menuMeals[meal.id] = plainMeal(meal);
-      // nettoie les recettes qui ne sont plus utilisées
-      const inUse = new Set(Object.values(state.menu));
-      Object.keys(state.menuMeals).forEach((id) => { if (!inUse.has(id)) delete state.menuMeals[id]; });
-      saveState();
-    }
-    keepScroll(drawMenus);
+
+    let scored = pool.filter((m) => !used.has(m.id) && !skipped[slotKey].has(m.id)).map((m) => ({ m, a: analyse(m), s: score(m, ctx, slot, prev) }));
+    if (scored.length < 4) { skipped[slotKey] = new Set([current.id]); scored = pool.filter((m) => m.id !== current.id && !used.has(m.id)).map((m) => ({ m, a: analyse(m), s: score(m, ctx, slot, prev) })); }
+    scored.sort((x, y) => y.s - x.s);
+    const cur = analyse(current);
+    const taken = new Set();
+    const pick = (fn) => { const hit = scored.find((x) => !taken.has(x.m.id) && fn(x)); if (hit) taken.add(hit.m.id); return hit; };
+    const options = [
+      ["⚡ Plus rapide", pick((x) => x.a.time <= cur.time - 10 || x.a.time <= cur.time * 0.7), (x) => `≈ ${x.a.time} min au lieu de ${cur.time}`],
+      ["🥗 Plus healthy", pick((x) => x.a.health < cur.health), () => "plus léger"],
+      ["💶 Moins chère", pick((x) => x.a.cost <= cur.cost * 0.85), (x) => `≈ ${(x.a.cost * ctx.factor).toFixed(2).replace(".", ",")} € / pers.`],
+      ["🎲 Surprise", pick(() => true), () => "selon tes goûts"],
+    ].filter(([, x]) => x);
+    options.forEach(([, x]) => skipped[slotKey].add(x.m.id));
+
+    const art = app.querySelector(`[data-slot="${CSS.escape(slotKey)}"]`);
+    art.querySelector(".alts")?.remove();
+    art.querySelector(".meal-body").insertAdjacentHTML("beforeend", `
+      <div class="alts">
+        <div class="alts-head"><strong>Par quoi remplacer ?</strong>
+          <span><button class="small" data-more>🔁 Autres idées</button> <button class="small" data-close aria-label="Fermer">✕</button></span>
+        </div>
+        ${options.map(([label, x, sub], i) => `
+          <button class="alt" data-alt="${i}">
+            <img src="${esc(thumbOf(x.m))}" alt="" loading="lazy">
+            <span class="alt-text">
+              <span class="alt-label">${label}</span>
+              <span class="alt-title" data-title="${esc(x.m.id)}">${esc(mealTitle(x.m))}</span>
+              <span class="alt-sub">${esc(sub(x))} · ${healthBadge(x.a.health)}</span>
+            </span>
+          </button>`).join("")}
+      </div>`);
+    btn.disabled = false;
+    btn.textContent = "🔄 Changer";
+    const alts = art.querySelector(".alts");
+    alts.querySelector("[data-close]").onclick = () => alts.remove();
+    alts.querySelector("[data-more]").onclick = () => swapMeal(slotKey, btn);
+    alts.querySelectorAll("[data-alt]").forEach((b) => {
+      b.onclick = () => {
+        const meal = options[Number(b.dataset.alt)][1].m;
+        state.menu[slotKey] = meal.id;
+        state.menuMeals[meal.id] = plainMeal(meal);
+        const inUse = new Set(Object.values(state.menu));
+        Object.keys(state.menuMeals).forEach((id) => { if (!inUse.has(id)) delete state.menuMeals[id]; });
+        saveState();
+        keepScroll(drawMenus);
+      };
+    });
+    translateTitles(Object.fromEntries(options.map(([, x]) => [x.m.id, x.m])));
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "🔄 Changer (erreur, réessaie)";
@@ -730,7 +825,7 @@ async function swapMeal(slotKey, btn) {
 
 async function translateTitles(meals = state.menuMeals) {
   for (const m of Object.values(meals)) {
-    if (cachedTranslation(m.name)) continue;
+    if (m.lang === "fr" || cachedTranslation(m.name)) continue;
     try {
       const fr = await translate(m.name);
       app.querySelectorAll(`[data-title="${CSS.escape(m.id)}"]`).forEach((el) => { el.textContent = fr; });
@@ -775,9 +870,10 @@ function persistSaved() {
     }
   }
   updateSavedBtn();
+  if (typeof scheduleSync === "function") scheduleSync();
 }
 
-const SETTINGS_KEYS = ["people", "kids", "planning", "store", "customStore", "ingredients", "customLikes", "customDislikes", "cuisines", "diets", "balance", "cookTime", "budget", "fridge"];
+const SETTINGS_KEYS = ["people", "kids", "planning", "store", "customStore", "ingredients", "customLikes", "customDislikes", "cuisines", "diets", "balance", "cookTime", "budget", "fridge", "batch", "preferFr"];
 
 function settingsState(w) {
   return { ...defaultState(), ...JSON.parse(JSON.stringify(w.settings)) };
@@ -797,6 +893,7 @@ function formatDate(ts) {
 
 function getMeal(id) {
   if (state.menuMeals[id]) return state.menuMeals[id];
+  if (state.favMeals[id]) return state.favMeals[id];
   for (const w of saved) if (w.meals[id]) return w.meals[id];
   return null;
 }
@@ -805,27 +902,34 @@ function getMeal(id) {
 function saveCurrentWeek() {
   const settings = {};
   SETTINGS_KEYS.forEach((k) => { settings[k] = JSON.parse(JSON.stringify(state[k])); });
+  const wctx = buildContext(state, [], []);
+  const fullMenu = {};
+  const leftovers = {};
   const byId = {};
   DAYS.forEach((d) => MEALS.forEach((meal) => {
     if (!state.planning[d][meal.id]) return;
-    const id = state.menu[d + "-" + meal.id];
+    const key = d + "-" + meal.id;
+    const slot = wctx.slots.find((x) => x.key === key);
+    const id = state.menu[slot && slot.leftoverOf ? slot.leftoverOf : key];
     const m = id && state.menuMeals[id];
     if (m) (byId[id] = byId[id] || { meal: m, slots: [] }).slots.push(d);
+    if (id) fullMenu[key] = id;
+    if (slot && slot.leftoverOf) leftovers[key] = slot.leftoverOf;
   }));
   const items = buildShoppingList(Object.values(byId), portionsOf(state), buildContext(state, [], []).fridge)
-    .map(({ key, name, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+    .map(({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
   const meals = {};
   Object.keys(byId).forEach((id) => { meals[id] = state.menuMeals[id]; });
 
   let w = saved.find((x) => x.id === state.currentWeekId && x.genId === state.menuGenId);
   if (w) {
-    Object.assign(w, { date: Date.now(), settings, menu: { ...state.menu }, meals, items });
+    Object.assign(w, { date: Date.now(), updated: Date.now(), settings, menu: fullMenu, leftovers, meals, items });
   } else {
     const now = Date.now();
     w = {
       id: now.toString(36), genId: state.menuGenId, date: now,
       name: "Menus du " + new Date(now).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }),
-      settings, menu: { ...state.menu }, meals, items, checked: {}, extra: [],
+      updated: now, settings, menu: fullMenu, leftovers, meals, items, checked: {}, extra: [],
     };
     saved.unshift(w);
   }
@@ -852,16 +956,179 @@ function startRename(w, onDone) {
   const name = prompt("Nouveau nom :", w.name);
   if (name && name.trim()) {
     w.name = name.trim();
+    w.updated = Date.now();
     persistSaved();
   }
   onDone();
+}
+
+// ---------- Synchronisation (voir sync.js) ----------
+function getLocalDoc() {
+  return { v: 1, weeks: saved, deleted: state.deletedWeeks, ratings: state.ratings, ratingTs: state.ratingTs, favMeals: state.favMeals };
+}
+
+function applyDoc(doc) {
+  saved = doc.weeks;
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch (e) { /* plein */ }
+  state.deletedWeeks = doc.deleted;
+  state.ratings = doc.ratings;
+  state.ratingTs = doc.ratingTs;
+  state.favMeals = doc.favMeals;
+  saveState();
+  updateSavedBtn();
+}
+
+function onSyncApplied() {
+  // rafraîchit l'écran si on regarde des données synchronisées (sans voler la saisie en cours)
+  const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox";
+  if (!typing && (state.step === "saved" || state.step === "week") && !document.querySelector(".cook")) keepScroll(render);
+}
+
+function syncStatusText() {
+  const c = syncConf();
+  if (!c) return "Désactivée";
+  if (c.status === "error") return "⚠️ " + (c.error || "Erreur");
+  if (!c.last) return "Connexion…";
+  const s = Math.round((Date.now() - c.last) / 1000);
+  return "✅ Synchronisé " + (s < 60 ? "à l'instant" : "il y a " + Math.round(s / 60) + " min");
+}
+
+function updateSyncBadge() {
+  const el = document.getElementById("syncStatus");
+  if (el) el.textContent = syncStatusText();
+}
+
+function syncCardHtml() {
+  const c = syncConf();
+  return `
+    <section class="card sync">
+      <h2>🔄 Synchroniser et partager</h2>
+      <p class="hint">Retrouve tes semaines, tes listes cochées et tes favoris sur tous tes appareils, et partage-les avec ton foyer.
+        Les données sont gardées dans un fichier privé (Gist) de ton compte GitHub, gratuit.</p>
+      <p class="sync-status">État : <strong id="syncStatus">${esc(syncStatusText())}</strong></p>
+      ${c ? `
+        <div class="planning-tools">
+          <button class="small primary" id="syncNow">🔄 Synchroniser maintenant</button>
+          <button class="small" id="syncInvite">👪 Copier le lien d'invitation</button>
+          <button class="small" id="syncOff">Désactiver sur cet appareil</button>
+        </div>
+        <p class="hint" id="syncMsg">Le lien d'invitation permet à un proche (ou à ton autre appareil) de rejoindre la synchro en un clic.
+          Il contient ta clé : ne l'envoie qu'à des personnes de confiance.</p>` : `
+        <details>
+          <summary>Activer la synchronisation (2 minutes)</summary>
+          <ol class="sync-steps">
+            <li>Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nouvelle clé d'accès ↗</a></li>
+            <li>Nom : « Menus », expiration au choix (ex : 1 an).</li>
+            <li>Dans <strong>Permissions → Account permissions → Gists</strong>, choisis <strong>Read and write</strong>. Rien d'autre.</li>
+            <li>Clique sur <strong>Generate token</strong>, copie la clé et colle-la ici :</li>
+          </ol>
+          <div class="add-row">
+            <input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off">
+            <button class="primary" id="syncOn">Activer</button>
+          </div>
+          <p class="hint">Sur ton autre appareil ou chez un proche : colle la même clé, ou utilise le lien d'invitation (proposé une fois activé).</p>
+          <p class="hint" id="syncMsg"></p>
+        </details>`}
+    </section>`;
+}
+
+function wireSyncCard() {
+  const on = app.querySelector("#syncOn");
+  if (on) on.onclick = async () => {
+    const token = app.querySelector("#syncToken").value.trim();
+    if (!token) return;
+    on.disabled = true; on.textContent = "Connexion…";
+    try {
+      await connectSync(token);
+      await runSync();
+      toast("✅ Synchronisation activée");
+      keepScroll(renderSaved);
+    } catch (e) {
+      app.querySelector("#syncMsg").textContent = "⚠️ " + e.message;
+      on.disabled = false; on.textContent = "Activer";
+    }
+  };
+  const now = app.querySelector("#syncNow");
+  if (now) now.onclick = async () => { now.disabled = true; await runSync(); now.disabled = false; keepScroll(renderSaved); };
+  const inv = app.querySelector("#syncInvite");
+  if (inv) inv.onclick = async () => {
+    const link = inviteLink(syncConf());
+    try { await navigator.clipboard.writeText(link); app.querySelector("#syncMsg").textContent = "✅ Lien copié : envoie-le à ton proche (ou ouvre-le sur ton autre appareil)."; }
+    catch (e) { prompt("Copie ce lien :", link); }
+  };
+  const off = app.querySelector("#syncOff");
+  if (off) off.onclick = () => {
+    if (!confirm("Désactiver la synchronisation sur cet appareil ? Tes données restent sur l'appareil et dans le Gist.")) return;
+    setSyncConf(null);
+    keepScroll(renderSaved);
+  };
+}
+
+// ---------- Favoris & notes ----------
+function rateButtons(id) {
+  const r = state.ratings[id] || 0;
+  return `
+    <button class="small rate ${r === 1 ? "on-fav" : ""}" data-rate="${esc(id)}" data-val="1" aria-pressed="${r === 1}" title="Favori : reviendra plus souvent">${r === 1 ? "❤️ Favori" : "🤍 Favori"}</button>
+    <button class="small rate ${r === -1 ? "on-ban" : ""}" data-rate="${esc(id)}" data-val="-1" aria-pressed="${r === -1}" title="Ne plus jamais proposer">👎${r === -1 ? " Écartée" : ""}</button>`;
+}
+
+function setRating(id, val) {
+  if (state.ratings[id] === val) delete state.ratings[id]; else state.ratings[id] = val;
+  if (state.ratings[id] === 1) { const m = getMeal(id); if (m) state.favMeals[id] = m; } else delete state.favMeals[id];
+  state.ratingTs[id] = Date.now();
+  saveState();
+  if (typeof scheduleSync === "function") scheduleSync();
+}
+
+// délégation : marche sur tous les écrans (menus, semaines, favoris)
+app.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-cook]");
+  if (c) { const m = getMeal(c.dataset.cook); if (m) openCook(m, Number(c.dataset.portions) || portionsOf(state)); return; }
+  const b = e.target.closest("[data-rate]");
+  if (!b) return;
+  const id = b.dataset.rate;
+  setRating(id, Number(b.dataset.val));
+  app.querySelectorAll(`.meal-actions`).forEach((box) => {
+    box.querySelectorAll(`[data-rate="${CSS.escape(id)}"]`).forEach((btn) => btn.remove());
+  });
+  app.querySelectorAll(`.meal`).forEach((art) => {
+    const actions = art.querySelector(".meal-actions");
+    const title = art.querySelector("[data-title]");
+    if (title && title.dataset.title === id && actions) actions.insertAdjacentHTML("beforeend", rateButtons(id));
+  });
+  if (state.ratings[id] === -1 && state.step === 6) toast("👎 Cette recette ne te sera plus proposée. Touche 🔄 Changer pour la remplacer.");
+  if (state.ratings[id] === 1) toast("❤️ Ajoutée aux favoris : elle reviendra plus souvent.");
+});
+
+function toast(msg) {
+  let t = document.getElementById("toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+function favoritesHtml() {
+  const favs = Object.values(state.favMeals).filter((m) => state.ratings[m.id] === 1);
+  const banned = Object.keys(state.ratings).filter((id) => state.ratings[id] === -1).length;
+  if (!favs.length && !banned) return "";
+  const ctx = buildContext(state, [], []);
+  return `
+    <section class="card">
+      <h2>❤️ Mes recettes favorites</h2>
+      <p class="hint">${favs.length ? `${favs.length} favorite${favs.length > 1 ? "s" : ""} : elles reviennent plus souvent dans tes menus.` : "Aucun favori pour l'instant : touche 🤍 sur une recette."}
+        ${banned ? ` ${banned} recette${banned > 1 ? "s" : ""} écartée${banned > 1 ? "s" : ""} (👎).` : ""}</p>
+      ${favs.map((m) => mealHtml("fav-" + m.id, "Favori", m, ctx, { readonly: true })).join("")}
+      ${banned ? `<button class="small" id="unban">↺ Ne plus écarter les recettes 👎</button>` : ""}
+    </section>`;
 }
 
 function renderSaved() {
   const cards = saved.map((w) => {
     const st = settingsState(w);
     const nMeals = Object.keys(w.menu).length;
-    const thumbs = Object.values(w.meals).slice(0, 5).map((m) => `<img src="${esc(m.thumb)}/preview" alt="" loading="lazy">`).join("");
+    const thumbs = Object.values(w.meals).slice(0, 5).map((m) => `<img src="${esc(thumbOf(m))}" alt="" loading="lazy">`).join("");
     const left = w.items.filter((it) => it.aisle !== "placard" && it.aisle !== "frigo" && !w.checked[it.key]).length;
     return `
       <section class="card week" data-open="${esc(w.id)}">
@@ -884,7 +1151,9 @@ function renderSaved() {
       <p class="hint">Tes menus validés et leurs listes de courses. Touche une semaine pour l'ouvrir.</p>
       <button class="primary wide" id="newWeek">➕ Préparer une nouvelle semaine</button>
     </section>
-    ${cards || `<p class="hint credits">Aucune semaine enregistrée pour l'instant : valide tes menus pour les retrouver ici.</p>`}`;
+    ${cards || `<p class="hint credits">Aucune semaine enregistrée pour l'instant : valide tes menus pour les retrouver ici.</p>`}
+    ${favoritesHtml()}
+    ${syncCardHtml()}`;
 
   app.querySelectorAll("[data-open]").forEach((c) => {
     c.onclick = (e) => { if (!e.target.closest("button")) openWeek(c.dataset.open); };
@@ -897,11 +1166,22 @@ function renderSaved() {
       const w = saved.find((x) => x.id === b.dataset.delweek);
       if (!confirm(`Supprimer « ${w.name} » ?`)) return;
       saved = saved.filter((x) => x !== w);
+      state.deletedWeeks[w.id] = Date.now();
       if (state.currentWeekId === w.id) state.currentWeekId = null;
+      saveState();
       persistSaved();
       keepScroll(renderSaved);
     };
   });
+  wireSyncCard();
+  const unban = app.querySelector("#unban");
+  if (unban) unban.onclick = () => {
+    Object.keys(state.ratings).forEach((id) => { if (state.ratings[id] === -1) { delete state.ratings[id]; state.ratingTs[id] = Date.now(); } });
+    saveState();
+    scheduleSync();
+    keepScroll(renderSaved);
+  };
+  app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
   app.querySelector("#newWeek").onclick = () => {
     state.menu = null; state.menuMeals = {}; state.menuSig = null; state.currentWeekId = null;
     goTo(2);
@@ -940,8 +1220,13 @@ function renderWeekMenus(w, body) {
   const ctx = buildContext(st, [], []);
   body.innerHTML = DAYS.map((d) => {
     const items = MEALS.filter((m) => w.menu[d + "-" + m.id]).map((meal) => {
-      const m = w.meals[w.menu[d + "-" + meal.id]];
-      return m ? mealHtml(d + "-" + meal.id, meal.label, m, ctx, { readonly: true }) : "";
+      const key = d + "-" + meal.id;
+      const m = w.meals[w.menu[key]];
+      if (!m) return "";
+      const lo = w.leftovers && w.leftovers[key];
+      if (lo) return leftoverHtml(meal.label, lo, m);
+      const feeds = w.leftovers && Object.values(w.leftovers).includes(key);
+      return mealHtml(key, meal.label, m, ctx, { readonly: true, feeds });
     });
     return items.length ? `<section class="card day"><h2>${d}</h2>${items.join("")}</section>` : "";
   }).join("");
@@ -955,6 +1240,8 @@ function weekItems(w) {
 
 function rawItemName(it) {
   if (it.custom) return it.name;
+  if (it.frName && it.frName.split(/\s+/).length <= 4 && !/\b(ou|pas|plus|selon)\b/i.test(it.frName)) return it.frName;
+  if (it.frName && ingredientFr(it.key) === it.key) return it.frName;
   const fr = ingredientFr(it.key);
   return fr !== it.key ? fr : ingredientFr(it.name);
 }
@@ -1036,6 +1323,8 @@ function renderWeekShopping(w, body) {
   body.querySelectorAll("[data-key]").forEach((cb) => {
     cb.onchange = () => {
       if (cb.checked) w.checked[cb.dataset.key] = true; else delete w.checked[cb.dataset.key];
+      w.checkTs = w.checkTs || {};
+      w.checkTs[cb.dataset.key] = Date.now();
       cb.closest("li").classList.toggle("checked", cb.checked);
       persistSaved();
       body.querySelector(".total").textContent = countText();
@@ -1045,6 +1334,8 @@ function renderWeekShopping(w, body) {
     const v = body.querySelector("#extra").value.trim();
     if (!v || w.extra.includes(v)) return;
     w.extra.push(v);
+    w.extraTs = w.extraTs || {};
+    w.extraTs[v] = Date.now();
     persistSaved();
     rerender();
     body.querySelector("#extra").focus();
@@ -1054,6 +1345,8 @@ function renderWeekShopping(w, body) {
   body.querySelectorAll("[data-del]").forEach((b) => {
     b.onclick = () => {
       w.extra = w.extra.filter((x) => x !== b.dataset.del);
+      w.extraRemoved = w.extraRemoved || {};
+      w.extraRemoved[b.dataset.del] = Date.now();
       delete w.checked["perso:" + b.dataset.del];
       persistSaved();
       rerender();
@@ -1074,7 +1367,13 @@ function renderWeekShopping(w, body) {
   const share = body.querySelector("#share");
   if (share) share.onclick = () => navigator.share({ title: w.name, text: shoppingText(w, items) }).catch(() => {});
   body.querySelector("#print").onclick = () => window.print();
-  body.querySelector("#uncheck").onclick = () => { w.checked = {}; persistSaved(); rerender(); };
+  body.querySelector("#uncheck").onclick = () => {
+    w.checkTs = w.checkTs || {};
+    Object.keys(w.checked).forEach((k) => { w.checkTs[k] = Date.now(); });
+    w.checked = {};
+    persistSaved();
+    rerender();
+  };
 
   translateItemNames(items);
 }
@@ -1083,7 +1382,7 @@ function renderWeekShopping(w, body) {
 async function translateItemNames(items) {
   for (const it of items) {
     const raw = rawItemName(it);
-    if (it.custom || (raw !== it.name && raw !== it.key)) continue;
+    if (it.custom || it.frName || (raw !== it.name && raw !== it.key)) continue;
     try {
       const fr = await translate(it.key);
       app.querySelectorAll(`[data-name="${CSS.escape(it.key)}"]`).forEach((el) => { el.textContent = fr.charAt(0).toUpperCase() + fr.slice(1); });
@@ -1158,3 +1457,36 @@ document.querySelectorAll("#steps li").forEach((li) => {
 });
 
 render();
+
+// ---------- Synchro : lien d'invitation, puis synchro régulière ----------
+(async () => {
+  const invite = readInviteFromHash();
+  if (invite) {
+    try {
+      await connectSync(invite.token, invite.gistId);
+      toast("👪 Tu as rejoint la synchronisation du foyer !");
+    } catch (e) { toast("⚠️ Lien d'invitation invalide : " + e.message); }
+  }
+  if (syncConf()) runSync();
+})();
+setInterval(() => { if (document.visibilityState === "visible" && syncConf()) runSync(); }, 20000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncConf()) runSync(); });
+window.addEventListener("online", () => { if (syncConf()) runSync(); });
+
+// ---------- Hors ligne ----------
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+function updateOnline() {
+  let bar = document.getElementById("offline");
+  if (navigator.onLine) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "offline";
+    bar.textContent = "📴 Hors ligne : tes semaines enregistrées et tes listes restent disponibles.";
+    document.body.prepend(bar);
+  }
+}
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
+updateOnline();

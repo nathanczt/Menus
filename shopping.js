@@ -97,7 +97,7 @@ function parseMeasure(raw, key) {
   if (/^(handful|sprigs?)/.test(m) && /(parsley|coriander|basil|mint|dill|chives|rosemary|thyme|sage|tarragon|herb)/.test(key)) return { qty: 1, unit: "botte" };
   if (/^(knob)/.test(m)) return { qty: 15, unit: "g" };
 
-  const num = m.match(/^(\d+(?:[.,]\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+)(?:\s*(?:-|to|–)\s*(\d+(?:[.,]\d+)?))?\s*(.*)$/);
+  const num = m.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?(?:\s+\d+\/\d+)?)(?:\s*(?:-|to|–)\s*(\d+(?:[.,]\d+)?))?\s*(.*)$/);
   if (!num) return null;
   let qty = num[2] ? parseNum(num[2]) : parseNum(num[1]);
   const rest = num[3].trim();
@@ -108,10 +108,16 @@ function parseMeasure(raw, key) {
     [/^(pints?)\b/, 568, "ml"], [/^(cups?)\b/, 240, "ml"],
     [/^(tbsp?s?|tbls?p?s?|tblsp|tablespoons?)\b/, 1, "cas"], [/^(tsp?s?|teaspoons?)\b/, 1, "cac"],
     [/^(tins?|cans?)\b/, 1, "boite"], [/^(bunch(es)?)\b/, 1, "botte"], [/^(slices?)\b/, 1, "tranche"],
-    [/^(cloves?)\b/, 1, "pc"], [/^(tubs?|pots?|cartons?|packs?|packets?|jars?|bags?|box(es)?|sachets?)\b/, 1, "paquet"],
+    [/^(cloves?|gousses?)\b/, 1, "pc"],
+    [/^(c\. ?à ?soupe|c\. ?à ?s\.?|cuill?(è|e)res? à soupe|cuiller(é|e)es? à soupe|grosses? cuill?(è|e)res? à soupe|cs)(?=\s|$)/, 1, "cas"],
+    [/^(c\. ?à ?caf(é|e)|c\. ?à ?c\.?|cuill?(è|e)res? à caf(é|e)|cuiller(é|e)es? à caf(é|e)|cc)(?=\s|$)/, 1, "cac"],
+    [/^(dl)\b/, 100, "ml"], [/^(verres?)(?=\s|$)/, 200, "ml"], [/^(tranches?)(?=\s|$)/, 1, "tranche"],
+    [/^(bo(î|i)tes?)(?=\s|$)/, 1, "boite"], [/^(bottes?|bouquets?)(?=\s|$)/, 1, "botte"],
+    [/^(sachets?|petits? pots?|pots?)(?=\s|$)/, 1, "paquet"], [/^(pinc(é|e)es?)(?=\s|$)/, 0, "skip"], [/^(tubs?|pots?|cartons?|packs?|packets?|jars?|bags?|box(es)?|sachets?)\b/, 1, "paquet"],
   ];
   for (const [re, mult, unit] of unitRules) {
     if (re.test(rest)) {
+      if (unit === "skip") return null;
       // une tasse d'un ingrédient sec : estimation en grammes
       if (unit === "ml" && /^cups?/.test(rest) && !/(milk|stock|broth|water|cream|juice|sauce|oil|wine|yogh?urt|passata)/.test(key)) {
         const gPerCup = /rice|quinoa|lentil|couscous/.test(key) ? 185 : /flour/.test(key) ? 125 : /sugar/.test(key) ? 200 : /cheese|parmesan|cheddar/.test(key) ? 100 : /spinach|lettuce|basil|coriander|parsley|herb/.test(key) ? 30 : 150;
@@ -178,13 +184,15 @@ function convertQty(q, from, to, key) {
 function buildShoppingList(meals, portions, fridge = []) {
   const items = {};
   meals.forEach(({ meal, slots }) => {
-    const factor = (portions / RECIPE_SERVINGS) * slots.length;
-    meal.ing.forEach(([name, measure]) => {
+    const factor = (portions / (meal.servings || RECIPE_SERVINGS)) * slots.length;
+    meal.ing.forEach(([name, measure], idx) => {
+      const frName = meal.ingFr && meal.ingFr[idx] ? meal.ingFr[idx][0] : null;
       const key = normName(name);
       const aisle = aisleOf(key);
       if (aisle === "ignore") return;
       if (!items[key]) items[key] = { key, name, aisle, qty: {}, unknown: false, recipes: new Set() };
       const it = items[key];
+      if (frName && !it.frName) it.frName = frName;
       it.recipes.add(meal.id);
       const p = parseMeasure(measure, key);
       if (!p || !isFinite(p.qty) || p.qty <= 0) { it.unknown = true; return; }
