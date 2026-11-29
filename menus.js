@@ -179,7 +179,7 @@ const ING_FR = {
 };
 
 const UNIT_FR = [
-  [/\btablespoons?\b|\btbsp?s?\b|\btbls\b/gi, "c. à s."], [/\bteaspoons?\b|\btsps?\b/gi, "c. à c."],
+  [/\btablespoons?\b|\btbsp?s?\b|\btbls?p?\b/gi, "c. à s."], [/\bteaspoons?\b|\btsps?\b/gi, "c. à c."],
   [/\bcups?\b/gi, "tasse(s)"], [/\bcloves?\b/gi, "gousse(s)"], [/\bpinch(es)?\b/gi, "pincée"], [/\bhandfuls?\b/gi, "poignée"],
   [/\bchopped\b/gi, "haché"], [/\bfinely\b/gi, "finement"], [/\bsliced\b/gi, "émincé"], [/\bdiced\b/gi, "en dés"],
   [/\bminced\b/gi, "haché"], [/\bgrated\b/gi, "râpé"], [/\blarge\b/gi, "gros"], [/\bsmall\b/gi, "petit"], [/\bmedium\b/gi, "moyen"],
@@ -205,8 +205,9 @@ function measureFr(m) {
 
 // Liste d'ingrédients affichable [nom, quantité] (recettes FR : texte d'origine)
 function ingredientList(m) {
-  if (m.ingFr) return m.ingFr.map(([n, q]) => [n, q]);
-  return m.ing.map(([n, q]) => [ingredientFr(n), measureFr(q)]);
+  const g = (en, q, shown) => (typeof measureWithGrams === "function" ? measureWithGrams(en, q, shown) : shown);
+  if (m.ingFr) return m.ingFr.map(([n, q], i) => [n, g(m.ing[i] ? m.ing[i][0] : n, m.ing[i] ? m.ing[i][1] : q, q)]);
+  return m.ing.map(([n, q]) => [ingredientFr(n), g(n, q, measureFr(q))]);
 }
 
 // Photo d'une recette (TheMealDB : tailles /preview /medium ; Wikibooks : URL directe ; sinon illustration)

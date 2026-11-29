@@ -159,6 +159,7 @@ const PIECE_WEIGHTS = [
   [/lettuce|salad/, 300], [/cabbage/, 900], [/fennel/, 250], [/beetroot/, 150], [/turnip/, 150], [/parsnip/, 150],
   [/squash|pumpkin/, 1000], [/corn/, 250], [/bacon|pancetta/, 25], [/ham/, 40], [/tortilla|wrap/, 60],
   [/pitta|pita|naan/, 80], [/baguette/, 250], [/bread roll|bun/, 60], [/burrata/, 125], [/feta/, 200], [/camembert/, 250],
+  [/asparagus/, 20], [/radish/, 15], [/artichoke/, 300], [/spring roll|wonton/, 20], [/kiwi/, 80], [/apricot/, 40], [/plum/, 60], [/fig\b/, 50], [/date\b/, 10], [/\bolives?\b(?!\s*oil)/, 4],
   [/lamb chop/, 90], [/duck breast/, 300], [/prawn|shrimp/, 15], [/scallop/, 25],
 ];
 const LIQUID = /(milk|cream|stock|broth|juice|passata|yogh?urt|wine|oil|sauce|coconut)/;
@@ -166,6 +167,25 @@ const LIQUID = /(milk|cream|stock|broth|juice|passata|yogh?urt|wine|oil|sauce|co
 function pieceWeight(key) {
   const hit = PIECE_WEIGHTS.find(([re]) => re.test(key));
   return hit ? hit[1] : null;
+}
+
+// " (≈ 300 g)" pour une quantité à l'unité (pièces, boîtes), "" si on ne connaît pas le poids
+function gramsHint(key, unit, n) {
+  const w = unit === "pc" ? pieceWeight(key) : unit === "boite" ? 400 : null;
+  if (!w || !(n > 0)) return "";
+  const g = n * w;
+  return ` (≈ ${g >= 1000 ? String(Math.round(g / 100) / 10).replace(".", ",") + " kg" : (g < 50 ? Math.max(5, Math.round(g / 5) * 5) : Math.round(g / 10) * 10) + " g"})`;
+}
+
+// Recette : ajoute l'équivalent en grammes quand la quantité est à l'unité
+function measureWithGrams(enName, measure, shown) {
+  try {
+    if (!shown || /≈/.test(shown) || /juice|zest|jus|zeste/i.test(measure + " " + enName)) return shown;
+    const key = normName(enName);
+    const p = parseMeasure(measure, key);
+    if (!p || !isFinite(p.qty) || p.qty <= 0) return shown;
+    return shown + gramsHint(key, p.unit, p.qty);
+  } catch (e) { return shown; }
 }
 
 // Convertit une quantité d'une unité à l'autre quand c'est raisonnable, sinon null
@@ -246,12 +266,7 @@ function buildShoppingList(meals, portions, fridge = []) {
       let { text } = roundShop(q, u);
       if (u === "pc" && it.key === "garlic") text += " gousse" + (Math.ceil(q) > 1 ? "s" : "");
       // à l'unité : on ajoute l'équivalent en grammes
-      const w = u === "pc" ? pieceWeight(it.key) : u === "boite" ? 400 : null;
-      if (w) {
-        const n = Math.max(1, Math.ceil(q - 0.05));
-        const g = n * w;
-        text += ` (≈ ${g >= 1000 ? String(Math.round(g / 100) / 10).replace(".", ",") + " kg" : (g < 50 ? Math.round(g / 5) * 5 || 5 : Math.round(g / 10) * 10) + " g"})`;
-      }
+      text += gramsHint(it.key, u, Math.max(1, Math.ceil(q - 0.05)));
       return text;
     });
     if (it.covered) return { ...it, aisle: "frigo", recipes: [...it.recipes], qtyText: "" };
@@ -260,5 +275,5 @@ function buildShoppingList(meals, portions, fridge = []) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { convertQty, buildShoppingList, parseMeasure, aisleOf, normName, roundShop };
+  module.exports = { measureWithGrams, convertQty, buildShoppingList, parseMeasure, aisleOf, normName, roundShop };
 }
