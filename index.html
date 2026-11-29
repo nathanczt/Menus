@@ -4,15 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Menus – Mes courses</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <meta name="theme-color" content="#c2643c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <header>
     <div class="topbar">
-      <h1>🛒 Menus</h1>
+      <div>
+        <h1>Menus</h1>
+        <p class="subtitle">Tes repas de la semaine, ta liste de courses</p>
+      </div>
       <button type="button" class="small" id="savedBtn">📚 Mes semaines</button>
     </div>
-    <p class="subtitle">Ton assistant pour préparer les courses de la semaine</p>
     <ol class="steps" id="steps">
       <li data-step="1">Foyer</li>
       <li data-step="2">Planning</li>
@@ -25,8 +31,8 @@
 
   <main id="app"></main>
 
-  <script src="menus.js?v=8"></script>
-  <script src="shopping.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="menus.js?v=10"></script>
+  <script src="shopping.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

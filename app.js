@@ -111,9 +111,13 @@ function storeName() {
   return s ? s.name : "—";
 }
 
+let enterTimer = null;
 function goTo(step) {
   state.step = step;
   saveState();
+  app.classList.add("enter");
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => app.classList.remove("enter"), 600);
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
