@@ -12,6 +12,7 @@ const AISLES = [
   { id: "boulangerie", label: "🥖 Boulangerie" },
   { id: "autres", label: "🛍️ Autres" },
   { id: "placard", label: "🧂 Placard – vérifie si tu en as déjà" },
+  { id: "frigo", label: "🧊 Déjà dans ton frigo – rien à acheter" },
 ];
 
 // L'ordre compte : la première règle qui correspond gagne
@@ -105,7 +106,7 @@ function parseMeasure(raw, key) {
     [/^(lbs?|pounds?)\b/, 454, "g"], [/^(oz|ounces?)\b/, 28.35, "g"],
     [/^(ml|millilit(re|er)s?)\b/, 1, "ml"], [/^(cl)\b/, 10, "ml"], [/^(l|lit(re|er)s?)\b/, 1000, "ml"],
     [/^(pints?)\b/, 568, "ml"], [/^(cups?)\b/, 240, "ml"],
-    [/^(tbsp?s?|tbls?|tablespoons?)\b/, 1, "cas"], [/^(tsp?s?|teaspoons?)\b/, 1, "cac"],
+    [/^(tbsp?s?|tbls?p?s?|tblsp|tablespoons?)\b/, 1, "cas"], [/^(tsp?s?|teaspoons?)\b/, 1, "cac"],
     [/^(tins?|cans?)\b/, 1, "boite"], [/^(bunch(es)?)\b/, 1, "botte"], [/^(slices?)\b/, 1, "tranche"],
     [/^(cloves?)\b/, 1, "pc"], [/^(tubs?|pots?|cartons?|packs?|packets?|jars?|bags?|box(es)?|sachets?)\b/, 1, "paquet"],
   ];
@@ -140,7 +141,41 @@ function roundShop(qty, unit) {
 }
 
 // meals = [{ meal, slots: ["Lundi soir", ...] }], portions = portions du foyer par repas
-function buildShoppingList(meals, portions) {
+// Poids moyen d'une pièce (g), pour comparer "2 blancs de poulet" et "500 g de poulet"
+const PIECE_WEIGHTS = [
+  [/chicken breast/, 150], [/chicken (thigh|leg|drumstick)/, 120], [/chicken/, 200], [/egg yolk|egg white/, 30], [/\beggs?\b/, 60],
+  [/courgette|zucchini/, 200], [/aubergine|eggplant/, 250], [/sweet potato/, 250], [/potato/, 150], [/red onion|onion/, 150],
+  [/shallot/, 30], [/tomato/, 120], [/carrot/, 100], [/pepper/, 150], [/leek/, 200], [/broccoli/, 350], [/cauliflower/, 600],
+  [/avocado/, 180], [/cucumber/, 300], [/lemon|lime/, 100], [/apple/, 150], [/mushroom/, 20], [/steak|pork chop|chops?/, 180],
+  [/sausage/, 70], [/salmon|cod|fillet/, 130], [/mozzarella/, 125], [/celery/, 40],
+];
+const LIQUID = /(milk|cream|stock|broth|juice|passata|yogh?urt|wine|oil|sauce|coconut)/;
+
+function pieceWeight(key) {
+  const hit = PIECE_WEIGHTS.find(([re]) => re.test(key));
+  return hit ? hit[1] : null;
+}
+
+// Convertit une quantité d'une unité à l'autre quand c'est raisonnable, sinon null
+function convertQty(q, from, to, key) {
+  if (from === to) return q;
+  const mass = (u) => u === "g" || u === "ml";
+  if (mass(from) && mass(to)) return LIQUID.test(key) || from === to ? q : null;
+  const spoon = { cas: 15, cac: 5 };
+  if (spoon[from] && mass(to)) return q * spoon[from];
+  if (mass(from) && spoon[to]) return q / spoon[to];
+  if (spoon[from] && spoon[to]) return (q * spoon[from]) / spoon[to];
+  if (from === "boite" && mass(to)) return q * 400;
+  if (mass(from) && to === "boite") return q / 400;
+  const w = pieceWeight(key);
+  if (!w) return null;
+  if (from === "pc" && mass(to)) return q * w;
+  if (mass(from) && to === "pc") return q / w;
+  return null;
+}
+
+// fridge = [{ label, re, qty, unit }] (voir fridgeMatcher dans menus.js)
+function buildShoppingList(meals, portions, fridge = []) {
   const items = {};
   meals.forEach(({ meal, slots }) => {
     const factor = (portions / RECIPE_SERVINGS) * slots.length;
@@ -156,6 +191,34 @@ function buildShoppingList(meals, portions) {
       it.qty[p.unit] = (it.qty[p.unit] || 0) + p.qty * factor;
     });
   });
+  // Retire ce qu'il reste dans le frigo
+  const left = fridge.map((f) => (f.qty == null ? Infinity : f.qty));
+  Object.values(items).forEach((it) => {
+    const idx = fridge.findIndex((f) => f.re.test(it.key) || f.re.test(it.name.toLowerCase()));
+    if (idx < 0) return;
+    const f = fridge[idx];
+    if (left[idx] <= 0) return; // déjà utilisé par un autre article
+    it.fridgeLabel = f.label;
+    if (f.qty == null) { it.qty = {}; it.unknown = false; it.covered = true; return; }
+    let usedTotal = 0;
+    let convertible = false;
+    for (const u of Object.keys(it.qty)) {
+      if (left[idx] <= 0) break;
+      const leftInU = convertQty(left[idx], f.unit, u, it.key);
+      if (leftInU == null) continue;
+      convertible = true;
+      const used = Math.min(it.qty[u], leftInU);
+      it.qty[u] -= used;
+      const usedInF = convertQty(used, u, f.unit, it.key);
+      left[idx] -= usedInF;
+      usedTotal += usedInF;
+      if (it.qty[u] < 0.01) delete it.qty[u];
+    }
+    if (usedTotal > 0) it.fromFridge = roundShop(usedTotal, f.unit).text;
+    if (!convertible) it.fridgeNote = roundShop(left[idx], f.unit).text;
+    if (!Object.keys(it.qty).length && !it.unknown) it.covered = true;
+  });
+
   return Object.values(items).map((it) => {
     // au placard, seules les quantités en poids/volume sont utiles ; ailleurs, on ignore les "1" sans unité
     // pour les produits non comptables (huile, crème, vin…)
@@ -170,10 +233,11 @@ function buildShoppingList(meals, portions) {
       if (u === "pc" && it.key === "garlic") text += " gousse" + (Math.ceil(q) > 1 ? "s" : "");
       return text;
     });
+    if (it.covered) return { ...it, aisle: "frigo", recipes: [...it.recipes], qtyText: "" };
     return { ...it, recipes: [...it.recipes], qtyText: parts.join(" + ") || (it.aisle === "placard" ? "" : "selon recette") };
   });
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { buildShoppingList, parseMeasure, aisleOf, normName, roundShop };
+  module.exports = { convertQty, buildShoppingList, parseMeasure, aisleOf, normName, roundShop };
 }

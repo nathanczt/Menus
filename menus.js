@@ -11,7 +11,7 @@ const MAIN_CATEGORIES = ["Beef", "Chicken", "Seafood", "Pork", "Lamb", "Goat", "
 
 // ---------- Correspondances français -> ingrédients anglais (regex) ----------
 const INGREDIENT_PATTERNS = {
-  "Poulet": /\bchicken\b(?! stock| broth| bouillon| powder| seasoning| cube| gravy)/,
+  "Poulet": /\bchicken\b(?! stock| broth| bouillon| powder| seasoning| cube| gravy| livers?)/,
   "Bœuf": /\b(beef|steak|brisket|minced beef|ground beef|sirloin|oxtail)\b(?! stock)/,
   "Porc": /\b(pork|bacon|ham|chorizo|pancetta|prosciutto|lardons?|gammon|salami|pepperoni)\b/,
   "Agneau": /\b(lamb|mutton)\b/,
@@ -265,7 +265,8 @@ function analyse(meal) {
     ings.some((i) => RE.meat.test(i) && !/\bvegetable\b/.test(i) && !/goats? cheese/.test(i));
   // Sauces, condiments et accompagnements : pas un vrai plat
   const notMain = /\b(sauce|dressing|dip|chutney|relish|salsa|pickles?|pickled|sauerkraut|kimchi|marinade|seasoning|spice mix|gravy|condiment|slaw|coleslaw|jam|butter|paste|stock|vinaigrette|bread|toast)\b/.test(name) &&
-    !/\b(with|and|&|in|pasta|spaghetti|noodles|chicken|beef|pork|lamb|fish|salmon|prawns?|curry)\b/.test(name) || meal.ing.length < 5;
+    !/\b(with|and|&|in|pasta|spaghetti|noodles|chicken|beef|pork|lamb|fish|salmon|prawns?|curry)\b/.test(name) || meal.ing.length < 5 ||
+    /\b(cake|cakes|brownies?|cookies?|muffins?|cupcakes?|pudding|tart|cheesecake|pancakes?|smoothie|ice cream|fudge)\b/.test(name);
   const fish = meal.cat === "Seafood" || has(RE.fish);
   const dairy = ings.some((i) => RE.dairy.test(i));
   const egg = has(RE.egg);
@@ -364,6 +365,75 @@ function portionsOf(state) {
 }
 
 // prefs = { state, customLikesEn: [], customDislikesEn: [] }
+// ---------- Restes du frigo ----------
+function normFr(str) {
+  return String(str).toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ").trim().replace(/(s|x)$/, "");
+}
+
+let FR_TO_EN = null;
+function frToEn(name) {
+  if (!FR_TO_EN) {
+    FR_TO_EN = {};
+    Object.entries(ING_FR).forEach(([en, fr]) => fr.split(" / ").forEach((f) => {
+      const k = normFr(f);
+      if (!FR_TO_EN[k]) FR_TO_EN[k] = en;
+    }));
+  }
+  return FR_TO_EN[normFr(name)] || null;
+}
+
+// Suggestions pour la saisie du frigo
+function fridgeSuggestions() {
+  const set = new Set(Object.keys(INGREDIENT_PATTERNS).filter((k) => !k.includes("/")));
+  Object.values(ING_FR).forEach((fr) => fr.split(" / ").forEach((f) => set.add(f.charAt(0).toUpperCase() + f.slice(1))));
+  return [...set].sort((a, b) => a.localeCompare(b, "fr"));
+}
+
+const FRIDGE_UNITS = { g: ["g", 1], kg: ["g", 1000], ml: ["ml", 1], cl: ["ml", 10], L: ["ml", 1000], "pièce(s)": ["pc", 1] };
+
+function fridgeMatcher(item) {
+  const name = item.name.trim();
+  const chip = Object.keys(INGREDIENT_PATTERNS).find((k) => normFr(k) === normFr(name));
+  let re;
+  if (chip) re = INGREDIENT_PATTERNS[chip];
+  else {
+    const en = frToEn(name) || (cachedTranslation(name, "fr", "en") || "").toLowerCase() || name.toLowerCase();
+    re = new RegExp("\\b" + en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/(e?s)$/, "") + "(e?s)?\\b");
+  }
+  const [unit, mult] = FRIDGE_UNITS[item.unit] || ["pc", 1];
+  const qty = item.qty === "" || item.qty == null || isNaN(Number(item.qty)) ? null : Number(item.qty) * mult;
+  return { label: name, re, qty, unit, left: qty == null ? Infinity : qty, uses: 0 };
+}
+
+function fridgeUses(meal, ctx, onlyAvailable) {
+  if (!ctx.fridge || !ctx.fridge.length) return [];
+  const ings = analyse(meal).ings;
+  return ctx.fridge.filter((f) => (!onlyAvailable || f.left > 0) && ings.some((i) => f.re.test(i)));
+}
+
+function resetFridge(ctx) {
+  ctx.fridge.forEach((f) => { f.left = f.qty == null ? Infinity : f.qty; f.uses = 0; });
+}
+
+// Retire du stock du frigo ce que la recette va consommer
+function consumeFridge(meal, ctx) {
+  const factor = ctx.portions / 4;
+  fridgeUses(meal, ctx, true).forEach((f) => {
+    f.uses++;
+    if (f.qty == null) return; // quantité non précisée : on considère qu'il y en a assez
+    let consumed = false;
+    meal.ing.forEach(([n, q]) => {
+      if (!f.re.test(n.toLowerCase())) return;
+      const key = normName(n);
+      const p = parseMeasure(q, key);
+      const inF = p ? convertQty(p.qty * factor, p.unit, f.unit, key) : null;
+      if (inF != null) { f.left -= inF; consumed = true; }
+    });
+    if (!consumed) f.left = 0; // unités différentes : on suppose que la recette utilise le reste
+  });
+}
+
 function buildContext(state, translatedLikes, translatedDislikes) {
   const likesKeys = Object.keys(state.ingredients).filter((k) => state.ingredients[k] === "like");
   const dislikeKeys = Object.keys(state.ingredients).filter((k) => state.ingredients[k] === "dislike");
@@ -378,6 +448,7 @@ function buildContext(state, translatedLikes, translatedDislikes) {
     dislikeTerms: [...state.customDislikes, ...translatedDislikes],
     countries: new Set(state.cuisines.flatMap((c) => CUISINE_COUNTRIES[c] || [])),
     wantsVeggieCuisine: state.cuisines.includes("Végétarienne"),
+    fridge: (state.fridge || []).filter((f) => f.name && f.name.trim()).map(fridgeMatcher),
   };
 }
 
@@ -405,6 +476,13 @@ function score(meal, ctx, slot, prev) {
   const st = ctx.state;
   let s = 0;
   s += reasons(meal, ctx).length * 3;
+  // les restes du frigo passent en priorité, surtout en début de semaine (produits frais)
+  // (bonus dégressif : un même reste n'envahit pas toute la semaine)
+  const hits = fridgeUses(meal, ctx, true);
+  if (hits.length) {
+    const early = ctx.slots.indexOf(slot) < 4 ? 1.5 : 0;
+    s += hits.reduce((t, f) => t + 5 / (1 + f.uses * 1.5), 0) + early;
+  }
   if (ctx.countries.has(meal.country)) s += 2;
   if (ctx.wantsVeggieCuisine && a.vegetarian) s += 2;
   s -= Math.abs(a.health - st.balance) * 1.2;
@@ -448,11 +526,13 @@ function generateMenu(catalog, ctx) {
   const used = new Set();
   const menu = {};
   let prev = null;
+  resetFridge(ctx);
   for (const slot of ctx.slots) {
     const meal = pickFor(slot, pool, ctx, used, prev);
     if (!meal) break;
     menu[slot.key] = meal.id;
     used.add(meal.id);
+    consumeFridge(meal, ctx);
     prev = meal;
   }
   return { menu, poolSize: pool.length };
@@ -503,5 +583,5 @@ async function translateLong(text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { analyse, trimMeal, buildContext, eligible, generateMenu, score, reasons, measureFr, ingredientFr, allowedByDiet };
+  module.exports = { fridgeUses, fridgeMatcher, frToEn, analyse, trimMeal, buildContext, eligible, generateMenu, score, reasons, measureFr, ingredientFr, allowedByDiet };
 }

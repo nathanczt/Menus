@@ -7,7 +7,9 @@ Application web pour préparer ses courses de la semaine.
 2. **Planning** – repas cuisinés dans la semaine (midi / soir, du lundi au dimanche)
 3. **Magasin** – choix de l'enseigne (Leclerc, Carrefour, Lidl, Biocoop… ou autre)
 4. **Goûts** – aliments aimés / pas aimés, cuisines préférées, régime et allergies, curseur healthy ↔ plaisir, temps de cuisine, budget
-5. **Récap** – résumé modifiable
+5. **Récap** – résumé modifiable + **ce qu'il reste dans le frigo** (aliment, quantité, unité) :
+   les menus privilégient les recettes qui utilisent ces restes (plutôt en début de semaine, sans qu'un même
+   reste envahisse toute la semaine) et la liste de courses déduit ce que tu as déjà
 6. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
 7. **Courses** – après validation des menus : liste de courses qui additionne les ingrédients de tous les repas,
    adapte les quantités au foyer (enfant = 0,6 portion, recettes d'origine pour 4) et range tout par rayon

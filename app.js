@@ -73,6 +73,7 @@ function defaultState() {
     menu: null, // { "Lundi-soir": idRecette }
     menuMeals: {}, // idRecette -> recette (copie locale)
     menuSig: null,
+    fridge: [], // restes : [{ name, qty, unit }]
     shopChecked: {}, // article -> true quand il est dans le caddie
     shopExtra: [], // articles ajoutés à la main
   };
@@ -475,11 +476,21 @@ function renderRecap() {
     </section>
 
     <section class="card">
+      <h2>🧊 Ce qu'il te reste dans le frigo</h2>
+      <p class="hint">Note les restes à finir : je privilégie les recettes qui les utilisent (plutôt en début de semaine)
+        et je les retire de la liste de courses. Laisse la quantité vide si tu ne sais pas.</p>
+      <div id="fridgeRows">${state.fridge.map(fridgeRowHtml).join("")}</div>
+      <button class="small" id="fridgeAdd" type="button">+ Ajouter un aliment</button>
+      <datalist id="fridgeList">${fridgeSuggestions().map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    </section>
+
+    <section class="card">
       <h2>Prêt ?</h2>
       <p class="hint">Je vais chercher des recettes sur internet (TheMealDB) qui correspondent à tes réponses.</p>
       <div class="nav"><span></span><button class="primary" id="gen">🍽️ Créer mes menus</button></div>
     </section>`;
   app.querySelector("#gen").onclick = () => { state.menuSig = null; goTo(6); };
+  wireFridge();
 
   app.querySelectorAll("[data-go]").forEach((btn) => {
     btn.onclick = () => goTo(Number(btn.dataset.go));
@@ -498,7 +509,8 @@ const skipped = {}; // recettes déjà refusées par créneau (session)
 
 function menuSignature() {
   const { people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget } = state;
-  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget });
+  const fridge = state.fridge.filter((f) => f.name.trim());
+  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget, fridge });
 }
 
 function plainMeal(m) {
@@ -525,7 +537,9 @@ async function translateTerms(list) {
 }
 
 async function buildCtx() {
-  const [likes, dislikes] = await Promise.all([translateTerms(state.customLikes), translateTerms(state.customDislikes)]);
+  // les restes saisis hors dictionnaire sont traduits (puis mis en cache) pour les retrouver dans les recettes
+  const unknownFridge = state.fridge.map((f) => f.name.trim()).filter((n) => n && !frToEn(n) && !Object.keys(INGREDIENT_PATTERNS).some((k) => normFr(k) === normFr(n)));
+  const [likes, dislikes] = await Promise.all([translateTerms(state.customLikes), translateTerms(state.customDislikes), translateTerms(unknownFridge)]);
   return buildContext(state, likes, dislikes);
 }
 
@@ -575,6 +589,7 @@ function mealTitle(m) {
 function mealHtml(slotKey, label, m, ctx) {
   const a = analyse(m);
   const why = reasons(m, ctx);
+  const fromFridge = fridgeUses(m, ctx, false).map((f) => f.label);
   const cuisine = COUNTRY_FR[m.country] || m.country;
   const portions = portionsOf(state);
   const translatedInstr = cachedTranslation("instr:" + m.id);
@@ -592,6 +607,7 @@ function mealHtml(slotKey, label, m, ctx) {
           ${healthBadge(a.health)}
           <span>≈ ${(a.cost * ctx.factor).toFixed(2).replace(".", ",")} € / pers.</span>
         </div>
+        ${fromFridge.length ? `<div class="why fridge">🧊 Utilise ton frigo : ${fromFridge.map(esc).join(", ")}</div>` : ""}
         ${why.length ? `<div class="why">👍 Tu aimes : ${why.map(esc).join(", ")}</div>` : ""}
         <div class="meal-actions">
           <button class="small" data-swap="${slotKey}">🔄 Changer</button>
@@ -676,6 +692,12 @@ async function swapMeal(slotKey, btn) {
     skipped[slotKey] = skipped[slotKey] || new Set();
     skipped[slotKey].add(current);
     const used = new Set(Object.values(state.menu));
+    // stock du frigo restant après les autres repas de la semaine
+    resetFridge(ctx);
+    ctx.slots.forEach((sl) => {
+      const other = sl.key !== slotKey && state.menuMeals[state.menu[sl.key]];
+      if (other) consumeFridge(other, ctx);
+    });
     let meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]);
     if (!meal) { skipped[slotKey] = new Set([current]); meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]); }
     if (meal) {
@@ -732,7 +754,7 @@ function shoppingData() {
     if (!m) return;
     (byId[id] = byId[id] || { meal: m, slots: [] }).slots.push(d + " " + meal.label.toLowerCase());
   }));
-  const items = buildShoppingList(Object.values(byId), portionsOf(state));
+  const items = buildShoppingList(Object.values(byId), portionsOf(state), buildContext(state, [], []).fridge);
   state.shopExtra.forEach((name) => items.push({ key: "perso:" + name, name, aisle: "autres", qtyText: "", recipes: [], custom: true }));
   return { byId, items };
 }
@@ -756,7 +778,7 @@ function shoppingText(items) {
   const lines = [`🛒 Liste de courses – ${storeName()} (${state.people} pers.)`];
   AISLES.forEach((a) => {
     const list = sortedAisle(items, a.id).filter((it) => !state.shopChecked[it.key]);
-    if (!list.length) return;
+    if (!list.length || a.id === "frigo") return;
     lines.push("", a.label.toUpperCase());
     list.forEach((it) => lines.push(`☐ ${itemName(it)}${it.qtyText ? " : " + it.qtyText : ""}`));
   });
@@ -767,7 +789,7 @@ function renderShopping() {
   if (!state.menu) return goTo(6);
   const { byId, items } = shoppingData();
   const titleOf = (id) => byId[id] ? mealTitle(byId[id].meal) : "";
-  const toBuy = items.filter((it) => it.aisle !== "placard");
+  const toBuy = items.filter((it) => it.aisle !== "placard" && it.aisle !== "frigo");
   const checkedCount = items.filter((it) => state.shopChecked[it.key]).length;
   const portions = String(Math.round(portionsOf(state) * 10) / 10).replace(".", ",");
 
@@ -786,6 +808,8 @@ function renderShopping() {
                 <span class="shop-qty">${esc(it.qtyText)}</span>
               </label>
               ${it.custom ? `<button class="small link" data-del="${esc(it.name)}" aria-label="Supprimer">✕</button>` : ""}
+              ${it.fromFridge ? `<div class="shop-fridge">🧊 ${esc(it.fromFridge)} pris dans ton frigo (${esc(it.fridgeLabel)})</div>` : ""}
+              ${it.fridgeNote ? `<div class="shop-fridge">🧊 Tu as ${esc(it.fridgeNote)} de « ${esc(it.fridgeLabel)} » au frigo : vérifie s'il en faut plus</div>` : ""}
               ${it.recipes.length ? `<div class="shop-for">${it.recipes.map((id) => esc(titleOf(id))).join(" · ")}</div>` : ""}
             </li>`).join("")}
         </ul>
@@ -882,6 +906,48 @@ async function translateItemNames(items) {
       return;
     }
   }
+}
+
+// ---------- Frigo (dans le récap) ----------
+function fridgeRowHtml(f, i) {
+  return `
+    <div class="fridge-row" data-i="${i}">
+      <input type="text" class="f-name" list="fridgeList" placeholder="Ex : Poulet" value="${esc(f.name)}" aria-label="Aliment">
+      <input type="number" class="f-qty" min="0" step="any" placeholder="Qté" value="${esc(f.qty)}" aria-label="Quantité">
+      <select class="f-unit" aria-label="Unité">
+        ${Object.keys(FRIDGE_UNITS).map((u) => `<option value="${u}" ${f.unit === u ? "selected" : ""}>${u === "pièce(s)" ? "pièces" : u}</option>`).join("")}
+      </select>
+      <button type="button" class="small link" data-fdel="${i}" aria-label="Retirer">✕</button>
+    </div>`;
+}
+
+function wireFridge() {
+  app.querySelectorAll(".fridge-row").forEach((row) => {
+    const i = Number(row.dataset.i);
+    const upd = () => {
+      state.fridge[i] = {
+        name: row.querySelector(".f-name").value,
+        qty: row.querySelector(".f-qty").value,
+        unit: row.querySelector(".f-unit").value,
+      };
+      saveState();
+    };
+    row.querySelectorAll("input, select").forEach((el) => { el.oninput = upd; el.onchange = upd; });
+  });
+  app.querySelectorAll("[data-fdel]").forEach((b) => {
+    b.onclick = () => {
+      state.fridge.splice(Number(b.dataset.fdel), 1);
+      saveState();
+      keepScroll(renderRecap);
+    };
+  });
+  app.querySelector("#fridgeAdd").onclick = () => {
+    state.fridge.push({ name: "", qty: "", unit: "g" });
+    saveState();
+    keepScroll(renderRecap);
+    const rows = app.querySelectorAll(".fridge-row .f-name");
+    rows[rows.length - 1].focus();
+  };
 }
 
 function render() {

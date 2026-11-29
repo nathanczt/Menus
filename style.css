@@ -223,3 +223,16 @@ button.wide { width: 100%; margin-top: 14px; padding: 12px; }
   .shop-for { display: none; }
   .shop li { padding: 3px 0; }
 }
+
+/* Frigo */
+.fridge-row { display: grid; grid-template-columns: 1fr 76px 92px 28px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.fridge-row .link { border: none; background: none; color: var(--muted); padding: 4px; }
+.why.fridge { color: #2a6fb0; }
+.shop-fridge { font-size: .78rem; color: #2a6fb0; margin: 2px 0 0 32px; }
+@media (prefers-color-scheme: dark) {
+  .why.fridge, .shop-fridge { color: #7fb6ea; }
+}
+@media (max-width: 480px) {
+  .fridge-row { grid-template-columns: 1fr 1fr 28px; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .fridge-row .f-name { grid-column: 1 / -1; }
+}
