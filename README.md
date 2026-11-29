@@ -4,14 +4,15 @@ Application web pour préparer ses courses de la semaine.
 
 ## Parcours
 1. **Foyer** – nombre de personnes (dont enfants)
-2. **Planning** – repas cuisinés dans la semaine (midi / soir, du lundi au dimanche)
-3. **Magasin** – choix de l'enseigne (Leclerc, Carrefour, Lidl, Biocoop… ou autre)
-4. **Goûts** – aliments aimés / pas aimés, cuisines préférées, régime et allergies, curseur healthy ↔ plaisir, temps de cuisine, budget
-5. **Récap** – résumé modifiable + **ce qu'il reste dans le frigo** (aliment, quantité, unité) :
+2. **Équipement** – four, micro-ondes, mixeur, air fryer, friteuse, mijoteuse, cocotte-minute, barbecue, wok : les recettes qui demandent un appareil absent sont écartées
+3. **Planning** – repas cuisinés dans la semaine (midi / soir, du lundi au dimanche)
+4. **Magasin** – choix de l'enseigne (Leclerc, Carrefour, Lidl, Biocoop… ou autre)
+5. **Goûts** – aliments aimés / pas aimés, cuisines préférées, régime et allergies, curseur healthy ↔ plaisir, temps de cuisine, budget
+6. **Récap** – résumé modifiable + **ce qu'il reste dans le frigo** (aliment, quantité, unité) :
    les menus privilégient les recettes qui utilisent ces restes (plutôt en début de semaine, sans qu'un même
    reste envahisse toute la semaine) et la liste de courses déduit ce que tu as déjà
-6. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
-7. **Valider** – enregistre la semaine (menus avec recettes complètes + liste de courses) dans **📚 Mes semaines**
+7. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
+8. **Valider** – enregistre la semaine (menus avec recettes complètes + liste de courses) dans **📚 Mes semaines**
 
 ## Mes semaines
 Bouton en haut à droite. Chaque semaine enregistrée affiche sa date de sauvegarde, peut être renommée ou supprimée,

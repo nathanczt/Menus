@@ -3,7 +3,7 @@
 // - photos et polices : cache d'abord
 // - API de recettes, traduction et synchronisation : toujours le réseau
 
-const VERSION = "menus-v15";
+const VERSION = "menus-v16";
 const SHELL = [
   "./", "./index.html", "./style.css", "./app.js", "./menus.js", "./shopping.js", "./frenchrecipes.js", "./sync.js", "./cook.js",
   "./logo.svg", "./favicon-32.png", "./apple-touch-icon.png", "./logo-512.png", "./manifest.webmanifest",

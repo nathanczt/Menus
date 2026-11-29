@@ -57,6 +57,8 @@ function defaultState() {
   });
   return {
     step: 1,
+    stepsV: 2,
+    equipment: ["four", "micro-ondes", "mixeur"],
     people: 2,
     kids: 0,
     planning,
@@ -89,7 +91,17 @@ function defaultState() {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...defaultState(), ...JSON.parse(raw) };
+    if (raw) {
+      const raw0 = JSON.parse(raw);
+      const st = { ...defaultState(), ...raw0 };
+      // v2 : nouvelle étape « Équipement » en 2e position
+      if (!raw0.stepsV) {
+        if (st.step === 7) st.step = st.currentWeekId ? "week" : 6; // ancienne étape « Courses »
+        if (typeof st.step === "number" && st.step >= 2) st.step++;
+        st.stepsV = 2;
+      }
+      return st;
+    }
   } catch (e) { /* stockage indisponible */ }
   return defaultState();
 }
@@ -184,7 +196,38 @@ function renderPeople() {
   app.querySelector("#next").onclick = () => goTo(2);
 }
 
-// ---------- Étape 2 : Planning ----------
+// ---------- Étape 2 : Équipement ----------
+function renderEquipment() {
+  const eq = state.equipment || [];
+  app.innerHTML = `
+    <section class="card">
+      <h2>Quel équipement as-tu ?</h2>
+      <p class="hint">Coche ce que tu as dans ta cuisine. Je ne te proposerai pas de recettes qui demandent un appareil que tu n'as pas (plaques et poêles sont supposées acquises).</p>
+      <div class="equip">
+        ${EQUIPMENT.map((e) => `
+          <button type="button" class="equip-item ${eq.includes(e.id) ? "on" : ""}" data-eq="${e.id}" aria-pressed="${eq.includes(e.id)}">
+            <span class="equip-ico">${e.icon}</span>
+            <span class="equip-name">${e.label}</span>
+          </button>`).join("")}
+      </div>
+      <div class="nav">
+        <button id="prev">← Retour</button>
+        <button class="primary" id="next">Suivant →</button>
+      </div>
+    </section>`;
+  app.querySelectorAll("[data-eq]").forEach((b) => {
+    b.onclick = () => {
+      const id = b.dataset.eq;
+      state.equipment = eq.includes(id) ? eq.filter((x) => x !== id) : [...eq, id];
+      saveState();
+      keepScroll(renderEquipment);
+    };
+  });
+  app.querySelector("#prev").onclick = () => goTo(1);
+  app.querySelector("#next").onclick = () => goTo(3);
+}
+
+// ---------- Étape 3 : Planning ----------
 function renderPlanning() {
   const rows = DAYS.map((d) => `
     <tr>
@@ -248,11 +291,11 @@ function renderPlanning() {
     };
   });
   app.querySelector("#batch").onchange = (e) => { state.batch = e.target.checked; saveState(); keepScroll(renderPlanning); };
-  app.querySelector("#prev").onclick = () => goTo(1);
-  app.querySelector("#next").onclick = () => goTo(3);
+  app.querySelector("#prev").onclick = () => goTo(2);
+  app.querySelector("#next").onclick = () => goTo(4);
 }
 
-// ---------- Étape 3 : Magasin ----------
+// ---------- Étape 4 : Magasin ----------
 function renderStore() {
   const cards = STORES.map((s) => `
     <button type="button" class="store ${state.store === s.id ? "selected" : ""}" data-store="${s.id}">
@@ -295,11 +338,11 @@ function renderStore() {
   });
   const custom = app.querySelector("#customStore");
   if (custom) custom.oninput = (e) => { state.customStore = e.target.value; saveState(); };
-  app.querySelector("#prev").onclick = () => goTo(2);
-  app.querySelector("#next").onclick = () => goTo(4);
+  app.querySelector("#prev").onclick = () => goTo(3);
+  app.querySelector("#next").onclick = () => goTo(5);
 }
 
-// ---------- Étape 4 : Goûts ----------
+// ---------- Étape 5 : Goûts ----------
 function renderTastes() {
   const ingredientGroups = Object.entries(INGREDIENTS).map(([group, items]) => `
     <h3>${group}</h3>
@@ -447,8 +490,8 @@ function renderTastes() {
 
   app.querySelector("#cookTime").onchange = (e) => { state.cookTime = e.target.value; saveState(); };
   app.querySelector("#budget").oninput = (e) => { state.budget = e.target.value; saveState(); };
-  app.querySelector("#prev").onclick = () => goTo(3);
-  app.querySelector("#next").onclick = () => goTo(5);
+  app.querySelector("#prev").onclick = () => goTo(4);
+  app.querySelector("#next").onclick = () => goTo(6);
 }
 
 function keepScroll(fn) {
@@ -457,7 +500,7 @@ function keepScroll(fn) {
   window.scrollTo(0, y);
 }
 
-// ---------- Étape 5 : Récap ----------
+// ---------- Étape 6 : Récap ----------
 function renderRecap() {
   const likes = [...Object.keys(state.ingredients).filter((i) => state.ingredients[i] === "like"), ...state.customLikes];
   const dislikes = [...Object.keys(state.ingredients).filter((i) => state.ingredients[i] === "dislike"), ...state.customDislikes];
@@ -474,11 +517,14 @@ function renderRecap() {
         <dt>Foyer</dt>
         <dd>${state.people} personne${state.people > 1 ? "s" : ""}${state.kids ? ` dont ${state.kids} enfant${state.kids > 1 ? "s" : ""}` : ""} <button class="small" data-go="1">Modifier</button></dd>
 
+        <dt>Équipement</dt>
+        <dd>${(state.equipment || []).length ? (state.equipment || []).map((id) => (EQUIPMENT.find((e) => e.id === id) || { label: id }).label).map(esc).join(", ") : "Plaques uniquement"} <button class="small" data-go="2">Modifier</button></dd>
+
         <dt>Repas</dt>
-        <dd>${mealCount()} repas : ${meals.join(", ")} <button class="small" data-go="2">Modifier</button></dd>
+        <dd>${mealCount()} repas : ${meals.join(", ")} <button class="small" data-go="3">Modifier</button></dd>
 
         <dt>Magasin</dt>
-        <dd>${esc(storeName())} <button class="small" data-go="3">Modifier</button></dd>
+        <dd>${esc(storeName())} <button class="small" data-go="4">Modifier</button></dd>
 
         <dt>J'aime</dt>
         <dd>${list(likes)}</dd>
@@ -503,7 +549,7 @@ function renderRecap() {
       </dl>
 
       <div class="nav">
-        <button data-go="4">← Modifier mes goûts</button>
+        <button data-go="5">← Modifier mes goûts</button>
         <button id="reset">Tout recommencer</button>
       </div>
     </section>
@@ -522,7 +568,7 @@ function renderRecap() {
       <p class="hint">Je vais chercher des recettes sur internet (TheMealDB) qui correspondent à tes réponses.</p>
       <div class="nav"><span></span><button class="primary" id="gen">🍽️ Créer mes menus</button></div>
     </section>`;
-  app.querySelector("#gen").onclick = () => { state.menuSig = null; goTo(6); };
+  app.querySelector("#gen").onclick = () => { state.menuSig = null; goTo(7); };
   wireFridge();
 
   app.querySelectorAll("[data-go]").forEach((btn) => {
@@ -536,14 +582,14 @@ function renderRecap() {
   };
 }
 
-// ---------- Étape 6 : Menus ----------
+// ---------- Étape 7 : Menus ----------
 let catalog = null;
 const skipped = {}; // recettes déjà refusées par créneau (session)
 
 function menuSignature() {
   const { people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget } = state;
   const fridge = state.fridge.filter((f) => f.name.trim());
-  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget, fridge, batch: state.batch, preferFr: state.preferFr });
+  return JSON.stringify({ equipment: state.equipment, people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget, fridge, batch: state.batch, preferFr: state.preferFr });
 }
 
 function plainMeal(m) {
@@ -605,11 +651,11 @@ async function renderMenus() {
         <h2>Oups, impossible de récupérer les recettes</h2>
         <p class="hint">Vérifie ta connexion internet puis réessaie. (${esc(e.message)})</p>
         <div class="nav">
-          <button data-go="5">← Retour</button>
+          <button data-go="6">← Retour</button>
           <button class="primary" id="retry">Réessayer</button>
         </div>
       </section>`;
-    app.querySelector("[data-go]").onclick = () => goTo(5);
+    app.querySelector("[data-go]").onclick = () => goTo(6);
     app.querySelector("#retry").onclick = () => renderMenus();
   }
 }
@@ -722,7 +768,7 @@ async function drawMenus() {
         Coût estimé : <strong>≈ ${Math.round(total)} €</strong>${budget ? ` pour un budget de ${budget} €${total > budget ? " ⚠️ un peu au-dessus" : " ✅"}` : ""}.</p>
       ${repeats ? `<p class="hint">⚠️ Peu de recettes correspondent à tous tes critères : certaines reviennent plusieurs fois.</p>` : ""}
       <div class="nav">
-        <button data-go="5">← Récap</button>
+        <button data-go="6">← Récap</button>
         <button id="regen">🔀 Tout régénérer</button>
       </div>
       <button class="primary wide" data-validate>${isSavedWeek() ? "✅ Mettre à jour la semaine enregistrée" : "✅ Valider ces menus et faire la liste de courses"}</button>
@@ -918,7 +964,7 @@ function persistSaved() {
   if (typeof scheduleSync === "function") scheduleSync();
 }
 
-const SETTINGS_KEYS = ["people", "kids", "planning", "store", "customStore", "ingredients", "customLikes", "customDislikes", "cuisines", "diets", "balance", "cookTime", "budget", "fridge", "batch", "preferFr"];
+const SETTINGS_KEYS = ["equipment", "people", "kids", "planning", "store", "customStore", "ingredients", "customLikes", "customDislikes", "cuisines", "diets", "balance", "cookTime", "budget", "fridge", "batch", "preferFr"];
 
 function settingsState(w) {
   return { ...defaultState(), ...JSON.parse(JSON.stringify(w.settings)) };
@@ -1142,7 +1188,7 @@ app.addEventListener("click", (e) => {
     const title = art.querySelector("[data-title]");
     if (title && title.dataset.title === id && actions) actions.insertAdjacentHTML("beforeend", rateButtons(id));
   });
-  if (state.ratings[id] === -1 && state.step === 6) toast("👎 Cette recette ne te sera plus proposée. Touche 🔄 Changer pour la remplacer.");
+  if (state.ratings[id] === -1 && state.step === 7) toast("👎 Cette recette ne te sera plus proposée. Touche 🔄 Changer pour la remplacer.");
   if (state.ratings[id] === 1) toast("❤️ Ajoutée aux favoris : elle reviendra plus souvent.");
 });
 
@@ -1230,7 +1276,7 @@ function renderSaved() {
   app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
   app.querySelector("#newWeek").onclick = () => {
     state.menu = null; state.menuMeals = {}; state.menuSig = null; state.currentWeekId = null;
-    goTo(2);
+    goTo(3);
   };
 }
 
@@ -1517,15 +1563,14 @@ function wireFridge() {
 }
 
 function render() {
-  if (state.step === 7) state.step = state.currentWeekId ? "week" : 6; // ancienne étape « Courses »
   updateSteps();
   updateSavedBtn();
-  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus, saved: renderSaved, week: renderWeek }[state.step] || renderPeople)();
+  ({ 1: renderPeople, 2: renderEquipment, 3: renderPlanning, 4: renderStore, 5: renderTastes, 6: renderRecap, 7: renderMenus, saved: renderSaved, week: renderWeek }[state.step] || renderPeople)();
 }
 
 let lastWizardStep = typeof state.step === "number" ? state.step : 1;
 document.getElementById("savedBtn").onclick = () => {
-  if (state.step === "saved" || state.step === "week") goTo(state.menu ? 6 : lastWizardStep);
+  if (state.step === "saved" || state.step === "week") goTo(state.menu ? 7 : lastWizardStep);
   else { lastWizardStep = state.step; goTo("saved"); }
 };
 

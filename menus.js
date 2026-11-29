@@ -270,6 +270,26 @@ async function fetchCatalog(onProgress) {
 }
 
 // ---------- Analyse d'une recette ----------
+// Équipement de cuisine : ce que la recette demande (repéré dans le nom et les étapes)
+const EQUIPMENT = [
+  { id: "four", icon: "🔥", label: "Four", re: /\b(oven|preheat|pre-heat|bake[ds]?|baking|roast(ed|ing)?|gratin|four|enfourn|préchauff|rôti[rs]?|au four|gril du four|sous le gril|(under|heat|preheat|pre-heat) the grill|grill (until|for \d))\b/ },
+  { id: "micro-ondes", icon: "📡", label: "Micro-ondes", re: /\b(microwave|micro-?ondes?)\b/ },
+  { id: "mixeur", icon: "🌀", label: "Mixeur / robot", re: /\b(blend(er|ed|ing)?|food processor|liquidi[sz]e|purée? with a stick|stick blender|hand blender|mixe[rz]?|mixeur|robot|blitz)\b/ },
+  { id: "airfryer", icon: "🍟", label: "Air fryer", re: /\b(air[- ]?fr(yer|y|ied)|friteuse sans huile)\b/ },
+  { id: "friteuse", icon: "🫕", label: "Friteuse", re: /\b(deep[- ]?fr(y|ied|ying|yer)|deep fat|friteuse|bain de friture)\b/ },
+  { id: "mijoteuse", icon: "🍲", label: "Mijoteuse", re: /\b(slow[- ]?cooker|crock[- ]?pot|mijoteuse)\b/ },
+  { id: "autocuiseur", icon: "♨️", label: "Cocotte-minute", re: /\b(pressure cooker|instant pot|autocuiseur|cocotte[- ]minute)\b/ },
+  { id: "barbecue", icon: "🍖", label: "Barbecue / plancha", re: /\b(barbecue|bbq|braai|plancha|charcoal)\b/ },
+  { id: "wok", icon: "🥘", label: "Wok", re: /\bwok\b/ },
+];
+// sans friteuse ni wok, une poêle / une casserole d'huile suffit : pas bloquant
+const EQUIP_OPTIONAL = new Set(["friteuse", "wok"]);
+
+function equipmentNeeds(meal) {
+  const text = (meal.name + " \n " + meal.instr).toLowerCase();
+  return EQUIPMENT.filter((e) => e.re.test(text)).map((e) => e.id);
+}
+
 function analyse(meal) {
   if (meal._a) return meal._a;
   const ings = meal.ing.map(([n]) => n.toLowerCase());
@@ -334,6 +354,7 @@ function analyse(meal) {
   const kids = /\b(pasta|spaghetti|burger|pizza|lasagne|lasagna|macaroni|nuggets?|meatballs?|tacos?|wraps?|fajitas?|pie|risotto|carbonara|bolognese|fish (and|&) chips|sausage)\b/.test(name) || meal.cat === "Pasta";
 
   meal._a = {
+    equip: equipmentNeeds(meal),
     ings, ingsFr, meat, fish, dairy, egg, gluten, health, time, cost, spicy, kids,
     vegetarian: !meat && !fish,
     vegan: !meat && !fish && !dairy && !egg && !has(RE.honey),
@@ -483,6 +504,7 @@ function buildContext(state, translatedLikes, translatedDislikes) {
     wantsVeggieCuisine: state.cuisines.includes("Végétarienne"),
     fridge: (state.fridge || []).filter((f) => f.name && f.name.trim()).map(fridgeMatcher),
     ratings: state.ratings || {},
+    equipment: Array.isArray(state.equipment) ? new Set(state.equipment) : null,
   };
 }
 
@@ -490,6 +512,7 @@ function eligible(meal, ctx) {
   const a = analyse(meal);
   if (a.notMain) return false;
   if (ctx.ratings[meal.id] === -1) return false; // 👎 : plus jamais
+  if (ctx.equipment && a.equip.some((e) => !ctx.equipment.has(e) && !EQUIP_OPTIONAL.has(e))) return false; // appareil manquant
   if (!allowedByDiet(a, ctx.state.diets)) return false;
   if (ctx.dislikeKeys.some((k) => keyMatches(a, meal, k))) return false;
   if (ctx.dislikeTerms.some((t) => matchesTerm(a, meal, t))) return false;
@@ -513,6 +536,11 @@ function score(meal, ctx, slot, prev) {
   s += reasons(meal, ctx).length * 3;
   if (ctx.ratings[meal.id] === 1) s += 4; // ❤️ favori
   if (meal.lang === "fr" && ctx.state.preferFr !== false) s += 2; // 🇫🇷 recette en français
+  if (ctx.equipment) {
+    // les appareils « spéciaux » qu'on a : on aime s'en servir
+    a.equip.forEach((e) => { if (ctx.equipment.has(e) && !["four", "micro-ondes", "mixeur"].includes(e)) s += 1.5; });
+    if (a.equip.includes("friteuse") && !ctx.equipment.has("friteuse") && !ctx.equipment.has("airfryer")) s -= 1.5;
+  }
   if (slot.feeds) {
     // un plat cuisiné en double doit bien se réchauffer
     if (/\b(stew|curry|chilli|chili|soup|casserole|tagine|lasagne|lasagna|bolognese|gratin|hotpot|goulash|dal|dhal|ragu|ragout|pie|bake|braised|risotto)\b/.test(meal.name.toLowerCase())) s += 1.5;

@@ -484,3 +484,12 @@ body.cooking { overflow: hidden; }
 input[type=password] { font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2); color: var(--text); width: 100%; }
 
 .meta .vf { background: var(--sky-soft) !important; color: var(--sky); font-weight: 800; }
+
+/* Équipement */
+.equip { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 16px 0 4px; }
+.equip-item { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+.equip-item:active { transform: scale(.97); }
+.equip-item .equip-ico { font-size: 1.5rem; filter: grayscale(1); opacity: .55; transition: filter .15s, opacity .15s; }
+.equip-item .equip-name { font-weight: 700; font-size: .95rem; }
+.equip-item.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.equip-item.on .equip-ico { filter: none; opacity: 1; }
