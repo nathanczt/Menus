@@ -8,6 +8,16 @@ Application web pour préparer ses courses de la semaine.
 3. **Magasin** – choix de l'enseigne (Leclerc, Carrefour, Lidl, Biocoop… ou autre)
 4. **Goûts** – aliments aimés / pas aimés, cuisines préférées, régime et allergies, curseur healthy ↔ plaisir, temps de cuisine, budget
 5. **Récap** – résumé modifiable
+6. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
+
+## Recettes
+Les recettes viennent de [TheMealDB](https://www.themealdb.com) (gratuit, sans clé). L'appli télécharge le catalogue
+(~500 plats principaux, mis en cache une semaine), filtre selon le régime, les allergies et ce que tu n'aimes pas,
+puis classe les recettes selon tes goûts, tes cuisines préférées, le curseur healthy/plaisir, le temps de cuisine,
+les enfants et le budget. Les titres et les étapes sont traduits en français avec [MyMemory](https://mymemory.translated.net)
+(gratuit, limité à ~5000 caractères par jour : au-delà, les textes restent en anglais).
+
+Le temps, le coût et le côté healthy/plaisir sont des estimations automatiques.
 
 Les réponses sont enregistrées dans le navigateur (localStorage).
 

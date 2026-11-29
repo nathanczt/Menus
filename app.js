@@ -1,5 +1,5 @@
 // Menus – assistant de courses
-// Étapes : 1. Foyer  2. Planning  3. Magasin  4. Goûts  5. Récap
+// Étapes : 1. Foyer  2. Planning  3. Magasin  4. Goûts  5. Récap  6. Menus
 
 const STORAGE_KEY = "menus-state-v1";
 
@@ -70,6 +70,9 @@ function defaultState() {
     balance: 3, // 0 = 100% healthy, 6 = 100% plaisir
     cookTime: "normal",
     budget: "",
+    menu: null, // { "Lundi-soir": idRecette }
+    menuMeals: {}, // idRecette -> recette (copie locale)
+    menuSig: null,
   };
 }
 
@@ -470,9 +473,11 @@ function renderRecap() {
     </section>
 
     <section class="card">
-      <h2>Prochaine étape</h2>
-      <p class="hint">Bientôt : génération des menus de la semaine et de la liste de courses adaptée à ${esc(storeName())}.</p>
+      <h2>Prêt ?</h2>
+      <p class="hint">Je vais chercher des recettes sur internet (TheMealDB) qui correspondent à tes réponses.</p>
+      <div class="nav"><span></span><button class="primary" id="gen">🍽️ Créer mes menus</button></div>
     </section>`;
+  app.querySelector("#gen").onclick = () => { state.menuSig = null; goTo(6); };
 
   app.querySelectorAll("[data-go]").forEach((btn) => {
     btn.onclick = () => goTo(Number(btn.dataset.go));
@@ -485,9 +490,232 @@ function renderRecap() {
   };
 }
 
+// ---------- Étape 6 : Menus ----------
+let catalog = null;
+const skipped = {}; // recettes déjà refusées par créneau (session)
+
+function menuSignature() {
+  const { people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget } = state;
+  return JSON.stringify({ people, kids, planning, store, ingredients, customLikes, customDislikes, cuisines, diets, balance, cookTime, budget });
+}
+
+function plainMeal(m) {
+  const { _a, ...rest } = m;
+  return rest;
+}
+
+async function loadCatalog() {
+  if (catalog) return catalog;
+  const bar = () => app.querySelector("#progress");
+  catalog = await fetchCatalog((done, total) => {
+    if (bar()) bar().textContent = `Recherche des recettes… ${Math.round((done / total) * 100)} %`;
+  });
+  return catalog;
+}
+
+// Traduit les aliments saisis à la main (FR -> EN) pour les retrouver dans les recettes
+async function translateTerms(list) {
+  const out = [];
+  for (const t of list) {
+    try { out.push((await translate(t, "fr", "en")).toLowerCase()); } catch (e) { /* tant pis */ }
+  }
+  return out;
+}
+
+async function buildCtx() {
+  const [likes, dislikes] = await Promise.all([translateTerms(state.customLikes), translateTerms(state.customDislikes)]);
+  return buildContext(state, likes, dislikes);
+}
+
+async function renderMenus() {
+  if (state.menu && state.menuSig === menuSignature()) return drawMenus();
+  app.innerHTML = `
+    <section class="card">
+      <h2>Création de tes menus…</h2>
+      <p class="hint" id="progress">Recherche des recettes sur internet…</p>
+    </section>`;
+  try {
+    const cat = await loadCatalog();
+    const ctx = await buildCtx();
+    const { menu, poolSize } = generateMenu(cat, ctx);
+    state.menu = menu;
+    state.menuMeals = {};
+    Object.values(menu).forEach((id) => { state.menuMeals[id] = plainMeal(cat.find((m) => m.id === id)); });
+    state.menuSig = menuSignature();
+    state.menuPool = poolSize;
+    saveState();
+    drawMenus();
+  } catch (e) {
+    app.innerHTML = `
+      <section class="card">
+        <h2>Oups, impossible de récupérer les recettes</h2>
+        <p class="hint">Vérifie ta connexion internet puis réessaie. (${esc(e.message)})</p>
+        <div class="nav">
+          <button data-go="5">← Retour</button>
+          <button class="primary" id="retry">Réessayer</button>
+        </div>
+      </section>`;
+    app.querySelector("[data-go]").onclick = () => goTo(5);
+    app.querySelector("#retry").onclick = () => renderMenus();
+  }
+}
+
+function healthBadge(h) {
+  if (h <= 1) return `<span class="badge healthy">🥗 Healthy</span>`;
+  if (h <= 3) return `<span class="badge balanced">⚖️ Équilibré</span>`;
+  return `<span class="badge treat">🍔 Plaisir</span>`;
+}
+
+function mealTitle(m) {
+  return cachedTranslation(m.name) || m.name;
+}
+
+function mealHtml(slotKey, label, m, ctx) {
+  const a = analyse(m);
+  const why = reasons(m, ctx);
+  const cuisine = COUNTRY_FR[m.country] || m.country;
+  const portions = portionsOf(state);
+  const translatedInstr = cachedTranslation("instr:" + m.id);
+  const googleTr = m.source ? `https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(m.source)}` : "";
+  return `
+    <article class="meal" data-slot="${slotKey}">
+      <img src="${esc(m.thumb)}/medium" alt="" loading="lazy">
+      <div class="meal-body">
+        <div class="meal-label">${label}</div>
+        <h3 class="meal-title" data-title="${esc(m.id)}">${esc(mealTitle(m))}</h3>
+        <div class="meta">
+          <span>⏱ ≈ ${a.time} min</span>
+          ${cuisine ? `<span>${esc(cuisine)}</span>` : ""}
+          <span>${esc(CATEGORY_FR[m.cat] || m.cat)}</span>
+          ${healthBadge(a.health)}
+          <span>≈ ${(a.cost * ctx.factor).toFixed(2).replace(".", ",")} € / pers.</span>
+        </div>
+        ${why.length ? `<div class="why">👍 Tu aimes : ${why.map(esc).join(", ")}</div>` : ""}
+        <div class="meal-actions">
+          <button class="small" data-swap="${slotKey}">🔄 Changer</button>
+        </div>
+        <details>
+          <summary>📖 Voir la recette</summary>
+          <p class="hint">Recette d'origine (souvent pour 4 personnes). Toi : ${String(Math.round(portions * 10) / 10).replace(".", ",")} portions.</p>
+          <ul class="ing">
+            ${m.ing.map(([n, q]) => `<li><strong>${esc(ingredientFr(n))}</strong>${q ? " — " + esc(measureFr(q)) : ""}</li>`).join("")}
+          </ul>
+          <div class="instr" data-instr="${esc(m.id)}">${esc(translatedInstr || m.instr).replace(/\n+/g, "<br>")}</div>
+          <div class="links">
+            ${translatedInstr ? "" : `<button class="small" data-translate="${esc(m.id)}">🇫🇷 Traduire les étapes</button>`}
+            ${m.source ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">Recette originale ↗</a>` : ""}
+            ${googleTr ? `<a href="${esc(googleTr)}" target="_blank" rel="noopener">Page traduite ↗</a>` : ""}
+            ${m.youtube ? `<a href="${esc(m.youtube)}" target="_blank" rel="noopener">Vidéo ↗</a>` : ""}
+          </div>
+        </details>
+      </div>
+    </article>`;
+}
+
+async function drawMenus() {
+  const ctx = buildContext(state, [], []);
+  const portions = portionsOf(state);
+  let total = 0;
+  const days = DAYS.map((d) => {
+    const items = MEALS.filter((m) => state.planning[d][m.id]).map((meal) => {
+      const key = d + "-" + meal.id;
+      const m = state.menuMeals[state.menu[key]];
+      if (!m) return `<p class="hint">${meal.label} : aucune recette trouvée.</p>`;
+      total += analyse(m).cost * ctx.factor * portions;
+      return mealHtml(key, meal.label, m, ctx);
+    });
+    return items.length ? `<section class="card day"><h2>${d}</h2>${items.join("")}</section>` : "";
+  }).join("");
+
+  const ids = Object.values(state.menu);
+  const repeats = ids.length - new Set(ids).size;
+  const budget = Number(state.budget);
+  app.innerHTML = `
+    <section class="card">
+      <h2>Tes menus de la semaine 🍽️</h2>
+      <p class="hint">${ids.length} repas pour ${state.people} personne${state.people > 1 ? "s" : ""}, courses chez ${esc(storeName())}.
+        Coût estimé : <strong>≈ ${Math.round(total)} €</strong>${budget ? ` pour un budget de ${budget} €${total > budget ? " ⚠️ un peu au-dessus" : " ✅"}` : ""}.</p>
+      ${repeats ? `<p class="hint">⚠️ Peu de recettes correspondent à tous tes critères : certaines reviennent plusieurs fois.</p>` : ""}
+      <div class="nav">
+        <button data-go="5">← Récap</button>
+        <button class="primary" id="regen">🔀 Tout régénérer</button>
+      </div>
+    </section>
+    ${days}
+    <p class="hint credits">Recettes : <a href="https://www.themealdb.com" target="_blank" rel="noopener">TheMealDB</a> (en anglais, traduction automatique MyMemory). Temps, coût et côté healthy/plaisir sont estimés automatiquement.</p>`;
+
+  app.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => goTo(Number(b.dataset.go)); });
+  app.querySelector("#regen").onclick = () => { state.menuSig = null; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
+  app.querySelectorAll("[data-swap]").forEach((b) => { b.onclick = () => swapMeal(b.dataset.swap, b); });
+  app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
+
+  translateTitles();
+}
+
+async function swapMeal(slotKey, btn) {
+  btn.disabled = true;
+  btn.textContent = "Recherche…";
+  try {
+    const cat = await loadCatalog();
+    const ctx = await buildCtx();
+    const pool = cat.filter((m) => eligible(m, ctx));
+    const slotIdx = ctx.slots.findIndex((s) => s.key === slotKey);
+    const slot = ctx.slots[slotIdx];
+    const prevKey = slotIdx > 0 ? ctx.slots[slotIdx - 1].key : null;
+    const prev = prevKey ? state.menuMeals[state.menu[prevKey]] : null;
+    const current = state.menu[slotKey];
+    skipped[slotKey] = skipped[slotKey] || new Set();
+    skipped[slotKey].add(current);
+    const used = new Set(Object.values(state.menu));
+    let meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]);
+    if (!meal) { skipped[slotKey] = new Set([current]); meal = pickFor(slot, pool, ctx, used, prev, skipped[slotKey]); }
+    if (meal) {
+      state.menu[slotKey] = meal.id;
+      state.menuMeals[meal.id] = plainMeal(meal);
+      // nettoie les recettes qui ne sont plus utilisées
+      const inUse = new Set(Object.values(state.menu));
+      Object.keys(state.menuMeals).forEach((id) => { if (!inUse.has(id)) delete state.menuMeals[id]; });
+      saveState();
+    }
+    keepScroll(drawMenus);
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "🔄 Changer (erreur, réessaie)";
+  }
+}
+
+async function translateTitles() {
+  for (const m of Object.values(state.menuMeals)) {
+    if (cachedTranslation(m.name)) continue;
+    try {
+      const fr = await translate(m.name);
+      app.querySelectorAll(`[data-title="${CSS.escape(m.id)}"]`).forEach((el) => { el.textContent = fr; });
+    } catch (e) {
+      return; // quota atteint ou hors ligne : on garde les titres en anglais
+    }
+  }
+}
+
+async function translateInstructions(id, btn) {
+  const m = state.menuMeals[id];
+  if (!m) return;
+  btn.disabled = true;
+  btn.textContent = "Traduction…";
+  try {
+    const fr = await translateLong(m.instr);
+    trLoad()["enfr:instr:" + id] = fr;
+    trSave();
+    app.querySelectorAll(`[data-instr="${CSS.escape(id)}"]`).forEach((el) => { el.innerHTML = esc(fr).replace(/\n+/g, "<br>"); });
+    btn.remove();
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Traduction indisponible pour le moment (limite gratuite atteinte)";
+  }
+}
+
 function render() {
   updateSteps();
-  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap }[state.step] || renderPeople)();
+  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus }[state.step] || renderPeople)();
 }
 
 // Permet de cliquer sur les étapes déjà faites

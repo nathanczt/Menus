@@ -164,8 +164,40 @@ input[type=text], input[type=number], select, textarea {
 .recap dd { margin: 0; }
 
 @media (max-width: 480px) {
+  .steps { gap: 4px; }
+  .steps li { font-size: .7rem; padding: 5px 2px; }
   .split { grid-template-columns: 1fr; }
   .recap dl { grid-template-columns: 1fr; }
   .recap dt { margin-top: 8px; }
   .planning th, .planning td { padding: 6px 2px; font-size: .9rem; }
+}
+
+/* Menus */
+.day h2 { margin-bottom: 12px; }
+.meal { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.meal:first-of-type { border-top: none; padding-top: 0; }
+.meal img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; flex-shrink: 0; background: var(--bg); }
+.meal-body { flex: 1; min-width: 0; }
+.meal-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.meal-title { margin: 2px 0 6px !important; font-size: 1.05rem !important; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: .82rem; color: var(--muted); }
+.badge { padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+.badge.healthy { background: var(--accent-soft); color: var(--accent); }
+.badge.balanced { background: #fdf1d6; color: #8a5a00; }
+.badge.treat { background: var(--danger-soft); color: var(--danger); }
+.why { font-size: .85rem; margin-top: 6px; color: var(--accent); }
+.meal-actions { margin-top: 8px; }
+details { margin-top: 8px; }
+summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
+.ing { padding-left: 18px; font-size: .9rem; }
+.instr { font-size: .88rem; line-height: 1.55; background: var(--bg); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow: auto; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: .88rem; }
+.links a { color: var(--accent); }
+.credits { text-align: center; margin-bottom: 32px; }
+.credits a { color: var(--accent); }
+@media (prefers-color-scheme: dark) {
+  .badge.balanced { background: #3a3018; color: #f0c76a; }
+}
+@media (max-width: 480px) {
+  .meal img { width: 64px; height: 64px; }
 }
