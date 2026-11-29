@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Menus">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c2643c"/>
+      <stop offset=".55" stop-color="#d48447"/>
+      <stop offset="1" stop-color="#e0a85a"/>
+    </linearGradient>
+    <linearGradient id="bag" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf3"/>
+      <stop offset="1" stop-color="#f3e6d3"/>
+    </linearGradient>
+    <linearGradient id="carrot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f08a3c"/>
+      <stop offset="1" stop-color="#d9622b"/>
+    </linearGradient>
+    <clipPath id="round"><rect width="512" height="512" rx="116"/></clipPath>
+  </defs>
+
+  <!-- fond -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g clip-path="url(#round)">
+    <circle cx="420" cy="92" r="120" fill="#fff" opacity=".08"/>
+    <circle cx="70" cy="460" r="140" fill="#7a3418" opacity=".08"/>
+  </g>
+
+  <!-- feuilles (derrière le sac) -->
+  <path d="M196 196c-34-40-30-88-8-112 30 22 40 70 20 112z" fill="#7d9a5f"/>
+  <path d="M214 190c-6-52 22-92 54-100 10 36-8 78-44 104z" fill="#5f7d4c"/>
+
+  <!-- carotte -->
+  <g transform="rotate(24 330 200)">
+    <g transform="translate(0 18)">
+      <path d="M322 98c-18-26-12-52 4-64 12 22 8 46-4 64z" fill="#7d9a5f"/>
+      <path d="M332 100c4-30 24-48 44-50-2 26-18 44-44 50z" fill="#5f7d4c"/>
+    </g>
+    <path d="M300 112h56c6 0 10 6 8 12l-28 150c-2 10-16 10-18 0l-26-150c-2-6 2-12 8-12z" fill="url(#carrot)"/>
+    <path d="M312 150h20M318 190h16M322 228h12" stroke="#b8501f" stroke-width="6" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <!-- anses du sac -->
+  <path d="M198 236v-28a58 58 0 0 1 116 0v28" fill="none" stroke="#fffaf3" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- sac -->
+  <path d="M132 232h248c10 0 18 8 18 18l-14 168c-2 20-18 34-38 34H166c-20 0-36-14-38-34l-14-168c0-10 8-18 18-18z" fill="url(#bag)"/>
+  <path d="M132 232h248c10 0 18 8 18 18v6H114v-6c0-10 8-18 18-18z" fill="#ead9c2"/>
+
+  <!-- coche -->
+  <circle cx="256" cy="350" r="56" fill="#5f7d4c"/>
+  <path d="M230 351l18 18 36-38" fill="none" stroke="#fffaf3" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

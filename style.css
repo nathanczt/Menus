@@ -103,7 +103,8 @@ header { padding-top: 18px; }
   letter-spacing: .35em;
   opacity: .9;
 }
-h1 { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.1; }
+h1 { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.1; display: flex; align-items: center; gap: 10px; }
+h1 .logo { width: 44px; height: 44px; border-radius: 12px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .5), 0 6px 14px -6px rgba(90, 40, 15, .6); }
 .subtitle { margin: 6px 0 0; color: #fff3e4; font-size: .95rem; font-weight: 600; }
 
 #savedBtn {

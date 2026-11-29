@@ -1,0 +1,13 @@
+{
+  "name": "Menus – Mes courses",
+  "short_name": "Menus",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3eadd",
+  "theme_color": "#c2643c",
+  "icons": [
+    { "src": "logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
