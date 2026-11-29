@@ -236,3 +236,21 @@ button.wide { width: 100%; margin-top: 14px; padding: 12px; }
   .fridge-row { grid-template-columns: 1fr 1fr 28px; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
   .fridge-row .f-name { grid-column: 1 / -1; }
 }
+
+/* Mes semaines */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#savedBtn { white-space: nowrap; font-weight: 600; }
+#savedBtn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.steps[hidden] { display: none; }
+.week { cursor: pointer; }
+.week:hover { border-color: var(--accent); }
+.week-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.week-head h2 { margin: 0; overflow-wrap: anywhere; }
+.week-tools { display: flex; gap: 6px; flex-shrink: 0; }
+.week .hint { margin: 6px 0 0; }
+.thumbs { display: flex; gap: 6px; margin-top: 12px; overflow: hidden; }
+.thumbs img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--bg); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; background: var(--bg); padding: 4px; border-radius: 10px; }
+.tabs button { border: none; background: transparent; padding: 10px 6px; font-weight: 600; color: var(--muted); }
+.tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+@media print { .tabs, #backSaved, #renameWeek, .topbar button { display: none !important; } }

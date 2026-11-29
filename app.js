@@ -74,8 +74,9 @@ function defaultState() {
     menuMeals: {}, // idRecette -> recette (copie locale)
     menuSig: null,
     fridge: [], // restes : [{ name, qty, unit }]
-    shopChecked: {}, // article -> true quand il est dans le caddie
-    shopExtra: [], // articles ajoutés à la main
+    menuGenId: null, // identifiant de la génération de menus en cours
+    currentWeekId: null, // semaine enregistrée correspondante
+    view: null, // { id, tab } pour "Mes semaines"
   };
 }
 
@@ -118,6 +119,7 @@ function goTo(step) {
 }
 
 function updateSteps() {
+  document.getElementById("steps").hidden = typeof state.step !== "number";
   document.querySelectorAll("#steps li").forEach((li) => {
     const n = Number(li.dataset.step);
     li.classList.toggle("active", n === state.step);
@@ -558,6 +560,7 @@ async function renderMenus() {
     state.menuMeals = {};
     Object.values(menu).forEach((id) => { state.menuMeals[id] = plainMeal(cat.find((m) => m.id === id)); });
     state.menuSig = menuSignature();
+    state.menuGenId = Date.now();
     state.menuPool = poolSize;
     saveState();
     drawMenus();
@@ -586,12 +589,12 @@ function mealTitle(m) {
   return cachedTranslation(m.name) || m.name;
 }
 
-function mealHtml(slotKey, label, m, ctx) {
+function mealHtml(slotKey, label, m, ctx, opts = {}) {
   const a = analyse(m);
   const why = reasons(m, ctx);
   const fromFridge = fridgeUses(m, ctx, false).map((f) => f.label);
   const cuisine = COUNTRY_FR[m.country] || m.country;
-  const portions = portionsOf(state);
+  const portions = ctx.portions;
   const translatedInstr = cachedTranslation("instr:" + m.id);
   const googleTr = m.source ? `https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(m.source)}` : "";
   return `
@@ -609,9 +612,9 @@ function mealHtml(slotKey, label, m, ctx) {
         </div>
         ${fromFridge.length ? `<div class="why fridge">🧊 Utilise ton frigo : ${fromFridge.map(esc).join(", ")}</div>` : ""}
         ${why.length ? `<div class="why">👍 Tu aimes : ${why.map(esc).join(", ")}</div>` : ""}
-        <div class="meal-actions">
+        ${opts.readonly ? "" : `<div class="meal-actions">
           <button class="small" data-swap="${slotKey}">🔄 Changer</button>
-        </div>
+        </div>`}
         <details>
           <summary>📖 Voir la recette</summary>
           <p class="hint">Recette d'origine (souvent pour 4 personnes). Toi : ${String(Math.round(portions * 10) / 10).replace(".", ",")} portions.</p>
@@ -628,6 +631,10 @@ function mealHtml(slotKey, label, m, ctx) {
         </details>
       </div>
     </article>`;
+}
+
+function isSavedWeek() {
+  return saved.some((w) => w.id === state.currentWeekId && w.genId === state.menuGenId);
 }
 
 async function drawMenus() {
@@ -658,19 +665,21 @@ async function drawMenus() {
         <button data-go="5">← Récap</button>
         <button id="regen">🔀 Tout régénérer</button>
       </div>
-      <button class="primary wide" data-validate>✅ Valider ces menus et faire la liste de courses</button>
+      <button class="primary wide" data-validate>${isSavedWeek() ? "✅ Mettre à jour la semaine enregistrée" : "✅ Valider ces menus et faire la liste de courses"}</button>
     </section>
     ${days}
     <section class="card">
       <h2>Ces menus te conviennent ?</h2>
-      <p class="hint">Change les repas qui ne te plaisent pas avec 🔄, puis valide pour obtenir ta liste de courses.</p>
-      <button class="primary wide" data-validate>✅ Valider et faire la liste de courses</button>
+      <p class="hint">Change les repas qui ne te plaisent pas avec 🔄, puis valide : menus, recettes et liste de courses sont enregistrés dans 📚 Mes semaines.</p>
+      <button class="primary wide" data-validate>${isSavedWeek() ? "✅ Mettre à jour la semaine enregistrée" : "✅ Valider et faire la liste de courses"}</button>
     </section>
     <p class="hint credits">Recettes : <a href="https://www.themealdb.com" target="_blank" rel="noopener">TheMealDB</a> (en anglais, traduction automatique MyMemory). Temps, coût et côté healthy/plaisir sont estimés automatiquement.</p>`;
 
   app.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => goTo(Number(b.dataset.go)); });
-  app.querySelectorAll("[data-validate]").forEach((b) => { b.onclick = () => goTo(7); });
-  app.querySelector("#regen").onclick = () => { state.menuSig = null; state.shopChecked = {}; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
+  app.querySelectorAll("[data-validate]").forEach((b) => {
+    b.onclick = () => { const w = saveCurrentWeek(); openWeek(w.id, "courses"); };
+  });
+  app.querySelector("#regen").onclick = () => { state.menuSig = null; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
   app.querySelectorAll("[data-swap]").forEach((b) => { b.onclick = () => swapMeal(b.dataset.swap, b); });
   app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
 
@@ -715,8 +724,8 @@ async function swapMeal(slotKey, btn) {
   }
 }
 
-async function translateTitles() {
-  for (const m of Object.values(state.menuMeals)) {
+async function translateTitles(meals = state.menuMeals) {
+  for (const m of Object.values(meals)) {
     if (cachedTranslation(m.name)) continue;
     try {
       const fr = await translate(m.name);
@@ -728,7 +737,7 @@ async function translateTitles() {
 }
 
 async function translateInstructions(id, btn) {
-  const m = state.menuMeals[id];
+  const m = getMeal(id);
   if (!m) return;
   btn.disabled = true;
   btn.textContent = "Traduction…";
@@ -744,19 +753,200 @@ async function translateInstructions(id, btn) {
   }
 }
 
-// ---------- Étape 7 : Liste de courses ----------
-function shoppingData() {
+// ---------- Mes semaines (menus + listes enregistrés) ----------
+const SAVED_KEY = "menus-saved-v1";
+
+function loadSaved() {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); } catch (e) { return []; }
+}
+let saved = loadSaved();
+
+function persistSaved() {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+  } catch (e) {
+    // stockage plein : on libère le cache du catalogue (il sera retéléchargé) et on réessaie
+    try { localStorage.removeItem(CATALOG_KEY); localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch (err) {
+      alert("Impossible d'enregistrer : la mémoire du navigateur est pleine. Supprime d'anciennes semaines.");
+    }
+  }
+  updateSavedBtn();
+}
+
+const SETTINGS_KEYS = ["people", "kids", "planning", "store", "customStore", "ingredients", "customLikes", "customDislikes", "cuisines", "diets", "balance", "cookTime", "budget", "fridge"];
+
+function settingsState(w) {
+  return { ...defaultState(), ...JSON.parse(JSON.stringify(w.settings)) };
+}
+
+function storeNameOf(st) {
+  if (st.store === "autre") return st.customStore || "Autre";
+  const s = STORES.find((x) => x.id === st.store);
+  return s ? s.name : "—";
+}
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) + " à " +
+    d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function getMeal(id) {
+  if (state.menuMeals[id]) return state.menuMeals[id];
+  for (const w of saved) if (w.meals[id]) return w.meals[id];
+  return null;
+}
+
+// Enregistre (ou met à jour) la semaine en cours : menus + recettes + liste de courses
+function saveCurrentWeek() {
+  const settings = {};
+  SETTINGS_KEYS.forEach((k) => { settings[k] = JSON.parse(JSON.stringify(state[k])); });
   const byId = {};
   DAYS.forEach((d) => MEALS.forEach((meal) => {
     if (!state.planning[d][meal.id]) return;
-    const id = state.menu && state.menu[d + "-" + meal.id];
+    const id = state.menu[d + "-" + meal.id];
     const m = id && state.menuMeals[id];
-    if (!m) return;
-    (byId[id] = byId[id] || { meal: m, slots: [] }).slots.push(d + " " + meal.label.toLowerCase());
+    if (m) (byId[id] = byId[id] || { meal: m, slots: [] }).slots.push(d);
   }));
-  const items = buildShoppingList(Object.values(byId), portionsOf(state), buildContext(state, [], []).fridge);
-  state.shopExtra.forEach((name) => items.push({ key: "perso:" + name, name, aisle: "autres", qtyText: "", recipes: [], custom: true }));
-  return { byId, items };
+  const items = buildShoppingList(Object.values(byId), portionsOf(state), buildContext(state, [], []).fridge)
+    .map(({ key, name, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+  const meals = {};
+  Object.keys(byId).forEach((id) => { meals[id] = state.menuMeals[id]; });
+
+  let w = saved.find((x) => x.id === state.currentWeekId && x.genId === state.menuGenId);
+  if (w) {
+    Object.assign(w, { date: Date.now(), settings, menu: { ...state.menu }, meals, items });
+  } else {
+    const now = Date.now();
+    w = {
+      id: now.toString(36), genId: state.menuGenId, date: now,
+      name: "Menus du " + new Date(now).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }),
+      settings, menu: { ...state.menu }, meals, items, checked: {}, extra: [],
+    };
+    saved.unshift(w);
+  }
+  state.currentWeekId = w.id;
+  saveState();
+  persistSaved();
+  return w;
+}
+
+function openWeek(id, tab = "menus") {
+  state.view = { id, tab };
+  goTo("week");
+}
+
+function updateSavedBtn() {
+  const b = document.getElementById("savedBtn");
+  if (!b) return;
+  const inSaved = state.step === "saved" || state.step === "week";
+  b.textContent = inSaved ? "← Créer des menus" : `📚 Mes semaines${saved.length ? " (" + saved.length + ")" : ""}`;
+  b.classList.toggle("active", inSaved);
+}
+
+function startRename(w, onDone) {
+  const name = prompt("Nouveau nom :", w.name);
+  if (name && name.trim()) {
+    w.name = name.trim();
+    persistSaved();
+  }
+  onDone();
+}
+
+function renderSaved() {
+  const cards = saved.map((w) => {
+    const st = settingsState(w);
+    const nMeals = Object.keys(w.menu).length;
+    const thumbs = Object.values(w.meals).slice(0, 5).map((m) => `<img src="${esc(m.thumb)}/preview" alt="" loading="lazy">`).join("");
+    const left = w.items.filter((it) => it.aisle !== "placard" && it.aisle !== "frigo" && !w.checked[it.key]).length;
+    return `
+      <section class="card week" data-open="${esc(w.id)}">
+        <div class="week-head">
+          <h2>${esc(w.name)}</h2>
+          <div class="week-tools">
+            <button class="small" data-rename="${esc(w.id)}" aria-label="Renommer">✏️ Renommer</button>
+            <button class="small" data-delweek="${esc(w.id)}" aria-label="Supprimer">🗑</button>
+          </div>
+        </div>
+        <p class="hint">Enregistré le ${formatDate(w.date)}</p>
+        <p class="hint">${nMeals} repas · ${esc(storeNameOf(st))} · ${st.people} pers. · ${left ? left + " articles à acheter" : "courses terminées ✅"}</p>
+        <div class="thumbs">${thumbs}</div>
+      </section>`;
+  }).join("");
+
+  app.innerHTML = `
+    <section class="card">
+      <h2>📚 Mes semaines</h2>
+      <p class="hint">Tes menus validés et leurs listes de courses. Touche une semaine pour l'ouvrir.</p>
+      <button class="primary wide" id="newWeek">➕ Préparer une nouvelle semaine</button>
+    </section>
+    ${cards || `<p class="hint credits">Aucune semaine enregistrée pour l'instant : valide tes menus pour les retrouver ici.</p>`}`;
+
+  app.querySelectorAll("[data-open]").forEach((c) => {
+    c.onclick = (e) => { if (!e.target.closest("button")) openWeek(c.dataset.open); };
+  });
+  app.querySelectorAll("[data-rename]").forEach((b) => {
+    b.onclick = () => startRename(saved.find((w) => w.id === b.dataset.rename), () => keepScroll(renderSaved));
+  });
+  app.querySelectorAll("[data-delweek]").forEach((b) => {
+    b.onclick = () => {
+      const w = saved.find((x) => x.id === b.dataset.delweek);
+      if (!confirm(`Supprimer « ${w.name} » ?`)) return;
+      saved = saved.filter((x) => x !== w);
+      if (state.currentWeekId === w.id) state.currentWeekId = null;
+      persistSaved();
+      keepScroll(renderSaved);
+    };
+  });
+  app.querySelector("#newWeek").onclick = () => {
+    state.menu = null; state.menuMeals = {}; state.menuSig = null; state.currentWeekId = null;
+    goTo(2);
+  };
+}
+
+function renderWeek() {
+  const w = saved.find((x) => x.id === (state.view && state.view.id));
+  if (!w) return goTo("saved");
+  const tab = state.view.tab === "courses" ? "courses" : "menus";
+  app.innerHTML = `
+    <section class="card">
+      <button class="small" id="backSaved">← Mes semaines</button>
+      <div class="week-head" style="margin-top:12px">
+        <h2>${esc(w.name)}</h2>
+        <button class="small" id="renameWeek">✏️ Renommer</button>
+      </div>
+      <p class="hint">Enregistré le ${formatDate(w.date)}</p>
+      <div class="tabs" role="tablist">
+        <button role="tab" class="${tab === "menus" ? "on" : ""}" data-tab="menus">🍽️ Menus</button>
+        <button role="tab" class="${tab === "courses" ? "on" : ""}" data-tab="courses">🛒 Liste de courses</button>
+      </div>
+    </section>
+    <div id="weekBody"></div>`;
+  app.querySelector("#backSaved").onclick = () => goTo("saved");
+  app.querySelector("#renameWeek").onclick = () => startRename(w, renderWeek);
+  app.querySelectorAll("[data-tab]").forEach((b) => {
+    b.onclick = () => { state.view.tab = b.dataset.tab; saveState(); renderWeek(); };
+  });
+  const body = app.querySelector("#weekBody");
+  if (tab === "menus") renderWeekMenus(w, body); else renderWeekShopping(w, body);
+}
+
+function renderWeekMenus(w, body) {
+  const st = settingsState(w);
+  const ctx = buildContext(st, [], []);
+  body.innerHTML = DAYS.map((d) => {
+    const items = MEALS.filter((m) => w.menu[d + "-" + m.id]).map((meal) => {
+      const m = w.meals[w.menu[d + "-" + meal.id]];
+      return m ? mealHtml(d + "-" + meal.id, meal.label, m, ctx, { readonly: true }) : "";
+    });
+    return items.length ? `<section class="card day"><h2>${d}</h2>${items.join("")}</section>` : "";
+  }).join("");
+  body.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
+  translateTitles(w.meals);
+}
+
+function weekItems(w) {
+  return [...w.items, ...w.extra.map((name) => ({ key: "perso:" + name, name, aisle: "autres", qtyText: "", recipes: [], custom: true }))];
 }
 
 function rawItemName(it) {
@@ -774,10 +964,11 @@ function sortedAisle(items, aisleId) {
   return items.filter((it) => it.aisle === aisleId).sort((x, y) => itemName(x).localeCompare(itemName(y), "fr"));
 }
 
-function shoppingText(items) {
-  const lines = [`🛒 Liste de courses – ${storeName()} (${state.people} pers.)`];
+function shoppingText(w, items) {
+  const st = settingsState(w);
+  const lines = [`🛒 ${w.name} – ${storeNameOf(st)} (${st.people} pers.)`];
   AISLES.forEach((a) => {
-    const list = sortedAisle(items, a.id).filter((it) => !state.shopChecked[it.key]);
+    const list = sortedAisle(items, a.id).filter((it) => !w.checked[it.key]);
     if (!list.length || a.id === "frigo") return;
     lines.push("", a.label.toUpperCase());
     list.forEach((it) => lines.push(`☐ ${itemName(it)}${it.qtyText ? " : " + it.qtyText : ""}`));
@@ -785,13 +976,14 @@ function shoppingText(items) {
   return lines.join("\n");
 }
 
-function renderShopping() {
-  if (!state.menu) return goTo(6);
-  const { byId, items } = shoppingData();
-  const titleOf = (id) => byId[id] ? mealTitle(byId[id].meal) : "";
+function renderWeekShopping(w, body) {
+  const st = settingsState(w);
+  const items = weekItems(w);
+  const titleOf = (id) => (w.meals[id] ? mealTitle(w.meals[id]) : "");
   const toBuy = items.filter((it) => it.aisle !== "placard" && it.aisle !== "frigo");
-  const checkedCount = items.filter((it) => state.shopChecked[it.key]).length;
-  const portions = String(Math.round(portionsOf(state) * 10) / 10).replace(".", ",");
+  const countText = () => `${toBuy.length} articles · ${items.filter((it) => w.checked[it.key]).length} cochés`;
+  const portions = String(Math.round(portionsOf(st) * 10) / 10).replace(".", ",");
+  const rerender = () => keepScroll(() => renderWeekShopping(w, body));
 
   const sections = AISLES.map((a) => {
     const list = sortedAisle(items, a.id);
@@ -801,9 +993,9 @@ function renderShopping() {
         <h2>${a.label}</h2>
         <ul class="shop">
           ${list.map((it) => `
-            <li class="${state.shopChecked[it.key] ? "checked" : ""}">
+            <li class="${w.checked[it.key] ? "checked" : ""}">
               <label>
-                <input type="checkbox" data-key="${esc(it.key)}" ${state.shopChecked[it.key] ? "checked" : ""}>
+                <input type="checkbox" data-key="${esc(it.key)}" ${w.checked[it.key] ? "checked" : ""}>
                 <span class="shop-name" data-name="${esc(it.key)}">${esc(itemName(it))}</span>
                 <span class="shop-qty">${esc(it.qtyText)}</span>
               </label>
@@ -816,12 +1008,12 @@ function renderShopping() {
       </section>`;
   }).join("");
 
-  app.innerHTML = `
+  body.innerHTML = `
     <section class="card">
-      <h2>🛒 Ta liste de courses</h2>
-      <p class="hint">Chez <strong>${esc(storeName())}</strong> · ${Object.keys(byId).length} recettes · quantités pour ${portions} portions par repas
+      <h2>🛒 Liste de courses</h2>
+      <p class="hint">Chez <strong>${esc(storeNameOf(st))}</strong> · ${Object.keys(w.meals).length} recettes · quantités pour ${portions} portions par repas
         (les recettes d'origine sont prévues pour ${RECIPE_SERVINGS}).</p>
-      <p class="total">${toBuy.length} articles · ${checkedCount} cochés</p>
+      <p class="total">${countText()}</p>
       <div class="planning-tools">
         <button class="small" id="copy">📋 Copier</button>
         ${navigator.share ? `<button class="small" id="share">📤 Partager</button>` : ""}
@@ -835,40 +1027,36 @@ function renderShopping() {
       <p class="hint" id="copied"></p>
     </section>
     ${sections}
-    <div class="nav no-print">
-      <button data-go="6">← Revenir aux menus</button>
-      <button id="reset">Nouvelle semaine</button>
-    </div>
     <p class="hint credits">Quantités calculées automatiquement à partir des recettes : vérifie les produits du placard avant de partir.</p>`;
 
-  app.querySelectorAll("[data-key]").forEach((cb) => {
+  body.querySelectorAll("[data-key]").forEach((cb) => {
     cb.onchange = () => {
-      if (cb.checked) state.shopChecked[cb.dataset.key] = true; else delete state.shopChecked[cb.dataset.key];
+      if (cb.checked) w.checked[cb.dataset.key] = true; else delete w.checked[cb.dataset.key];
       cb.closest("li").classList.toggle("checked", cb.checked);
-      saveState();
-      app.querySelector(".total").textContent = `${toBuy.length} articles · ${items.filter((it) => state.shopChecked[it.key]).length} cochés`;
+      persistSaved();
+      body.querySelector(".total").textContent = countText();
     };
   });
   const addExtra = () => {
-    const v = app.querySelector("#extra").value.trim();
-    if (!v || state.shopExtra.includes(v)) return;
-    state.shopExtra.push(v);
-    saveState();
-    keepScroll(renderShopping);
-    app.querySelector("#extra").focus();
+    const v = body.querySelector("#extra").value.trim();
+    if (!v || w.extra.includes(v)) return;
+    w.extra.push(v);
+    persistSaved();
+    rerender();
+    body.querySelector("#extra").focus();
   };
-  app.querySelector("#extraBtn").onclick = addExtra;
-  app.querySelector("#extra").onkeydown = (e) => { if (e.key === "Enter") addExtra(); };
-  app.querySelectorAll("[data-del]").forEach((b) => {
+  body.querySelector("#extraBtn").onclick = addExtra;
+  body.querySelector("#extra").onkeydown = (e) => { if (e.key === "Enter") addExtra(); };
+  body.querySelectorAll("[data-del]").forEach((b) => {
     b.onclick = () => {
-      state.shopExtra = state.shopExtra.filter((x) => x !== b.dataset.del);
-      delete state.shopChecked["perso:" + b.dataset.del];
-      saveState();
-      keepScroll(renderShopping);
+      w.extra = w.extra.filter((x) => x !== b.dataset.del);
+      delete w.checked["perso:" + b.dataset.del];
+      persistSaved();
+      rerender();
     };
   });
-  app.querySelector("#copy").onclick = async () => {
-    const text = shoppingText(items);
+  body.querySelector("#copy").onclick = async () => {
+    const text = shoppingText(w, items);
     try {
       await navigator.clipboard.writeText(text);
     } catch (e) {
@@ -877,19 +1065,12 @@ function renderShopping() {
       try { document.execCommand("copy"); } catch (err) { /* ignore */ }
       ta.remove();
     }
-    app.querySelector("#copied").textContent = "✅ Liste copiée (articles non cochés) : colle-la dans tes notes ou un message.";
+    body.querySelector("#copied").textContent = "✅ Liste copiée (articles non cochés) : colle-la dans tes notes ou un message.";
   };
-  const share = app.querySelector("#share");
-  if (share) share.onclick = () => navigator.share({ title: "Liste de courses", text: shoppingText(items) }).catch(() => {});
-  app.querySelector("#print").onclick = () => window.print();
-  app.querySelector("#uncheck").onclick = () => { state.shopChecked = {}; saveState(); keepScroll(renderShopping); };
-  app.querySelector("[data-go]").onclick = () => goTo(6);
-  app.querySelector("#reset").onclick = () => {
-    if (confirm("Recommencer une nouvelle semaine ? Tes goûts sont conservés, les menus et la liste sont effacés.")) {
-      state.menu = null; state.menuMeals = {}; state.menuSig = null; state.shopChecked = {}; state.shopExtra = [];
-      goTo(2);
-    }
-  };
+  const share = body.querySelector("#share");
+  if (share) share.onclick = () => navigator.share({ title: w.name, text: shoppingText(w, items) }).catch(() => {});
+  body.querySelector("#print").onclick = () => window.print();
+  body.querySelector("#uncheck").onclick = () => { w.checked = {}; persistSaved(); rerender(); };
 
   translateItemNames(items);
 }
@@ -951,9 +1132,17 @@ function wireFridge() {
 }
 
 function render() {
+  if (state.step === 7) state.step = state.currentWeekId ? "week" : 6; // ancienne étape « Courses »
   updateSteps();
-  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus, 7: renderShopping }[state.step] || renderPeople)();
+  updateSavedBtn();
+  ({ 1: renderPeople, 2: renderPlanning, 3: renderStore, 4: renderTastes, 5: renderRecap, 6: renderMenus, saved: renderSaved, week: renderWeek }[state.step] || renderPeople)();
 }
+
+let lastWizardStep = typeof state.step === "number" ? state.step : 1;
+document.getElementById("savedBtn").onclick = () => {
+  if (state.step === "saved" || state.step === "week") goTo(state.menu ? 6 : lastWizardStep);
+  else { lastWizardStep = state.step; goTo("saved"); }
+};
 
 // Permet de cliquer sur les étapes déjà faites
 document.querySelectorAll("#steps li").forEach((li) => {

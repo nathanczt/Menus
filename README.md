@@ -11,10 +11,16 @@ Application web pour préparer ses courses de la semaine.
    les menus privilégient les recettes qui utilisent ces restes (plutôt en début de semaine, sans qu'un même
    reste envahisse toute la semaine) et la liste de courses déduit ce que tu as déjà
 6. **Menus** – menus de la semaine trouvés sur internet selon toutes les réponses : bouton « Changer » par repas, recette complète (ingrédients, étapes, lien vers l'original), coût estimé comparé au budget
-7. **Courses** – après validation des menus : liste de courses qui additionne les ingrédients de tous les repas,
-   adapte les quantités au foyer (enfant = 0,6 portion, recettes d'origine pour 4) et range tout par rayon
-   (fruits & légumes, boucherie, poissonnerie, crèmerie, épicerie, boulangerie, placard). Cases à cocher,
-   articles perso, copier / partager / imprimer.
+7. **Valider** – enregistre la semaine (menus avec recettes complètes + liste de courses) dans **📚 Mes semaines**
+
+## Mes semaines
+Bouton en haut à droite. Chaque semaine enregistrée affiche sa date de sauvegarde, peut être renommée ou supprimée,
+et s'ouvre sur deux onglets :
+- **🍽️ Menus** : les repas jour par jour avec ingrédients, étapes et liens vers la recette d'origine ;
+- **🛒 Liste de courses** : additionne les ingrédients, adapte les quantités au foyer, déduit le frigo et range par rayon.
+  Cases à cocher (conservées), articles perso, copier / partager / imprimer.
+
+Revalider après avoir changé un repas met à jour la même semaine ; « Préparer une nouvelle semaine » en crée une autre.
 
 ## Recettes
 Les recettes viennent de [TheMealDB](https://www.themealdb.com) (gratuit, sans clé). L'appli télécharge le catalogue

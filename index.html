@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Menus – Mes courses</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header>
-    <h1>🛒 Menus</h1>
+    <div class="topbar">
+      <h1>🛒 Menus</h1>
+      <button type="button" class="small" id="savedBtn">📚 Mes semaines</button>
+    </div>
     <p class="subtitle">Ton assistant pour préparer les courses de la semaine</p>
     <ol class="steps" id="steps">
       <li data-step="1">Foyer</li>
@@ -17,14 +20,13 @@
       <li data-step="4">Goûts</li>
       <li data-step="5">Récap</li>
       <li data-step="6">Menus</li>
-      <li data-step="7">Courses</li>
     </ol>
   </header>
 
   <main id="app"></main>
 
-  <script src="menus.js?v=7"></script>
-  <script src="shopping.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="menus.js?v=8"></script>
+  <script src="shopping.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

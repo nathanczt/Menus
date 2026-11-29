@@ -57,7 +57,7 @@ const NAME_SYNONYMS = {
 const UNICODE_FRAC = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
 
 function normName(n) {
-  let k = n.toLowerCase().trim().replace(/\s+/g, " ").replace(/^(fresh|large|small|medium|chopped|finely chopped|free-range|organic|boneless|skinless) /, "");
+  let k = n.toLowerCase().trim().replace(/\s+/g, " ").replace(/^(freshly chopped|fresh|large|small|medium|chopped|finely chopped|free-range|organic|boneless|skinless) /, "");
   if (NAME_SYNONYMS[k]) return NAME_SYNONYMS[k];
   return k;
 }
