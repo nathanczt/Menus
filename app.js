@@ -720,7 +720,7 @@ function mealHtml(slotKey, label, m, ctx, opts = {}) {
           <ul class="ing">
             ${ingredientList(m).map(([n, q]) => `<li><strong>${esc(n)}</strong>${q ? " — " + esc(q) : ""}</li>`).join("")}
           </ul>
-          <div class="instr" data-instr="${esc(m.id)}">${esc(translatedInstr || m.instr).replace(/\n+/g, "<br>")}</div>
+          <div class="instr" data-instr="${esc(m.id)}">${esc(convertText(translatedInstr || m.instr)).replace(/\n+/g, "<br>")}</div>
           <div class="links">
             <button class="small primary" data-cook="${esc(m.id)}" data-portions="${portions * (opts.feeds ? 2 : 1)}">👩‍🍳 Mode cuisine</button>
             ${translatedInstr || m.lang === "fr" ? "" : `<button class="small" data-translate="${esc(m.id)}">🇫🇷 Traduire les étapes</button>`}
@@ -932,10 +932,10 @@ async function translateInstructions(id, btn) {
   btn.disabled = true;
   btn.textContent = "Traduction…";
   try {
-    const fr = await translateLong(m.instr);
+    const fr = await translateLong(convertText(m.instr));
     trLoad()["enfr:instr:" + id] = fr;
     trSave();
-    app.querySelectorAll(`[data-instr="${CSS.escape(id)}"]`).forEach((el) => { el.innerHTML = esc(fr).replace(/\n+/g, "<br>"); });
+    app.querySelectorAll(`[data-instr="${CSS.escape(id)}"]`).forEach((el) => { el.innerHTML = esc(convertText(fr)).replace(/\n+/g, "<br>"); });
     btn.remove();
   } catch (e) {
     btn.disabled = false;

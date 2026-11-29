@@ -149,7 +149,7 @@ function roundShop(qty, unit) {
 // meals = [{ meal, slots: ["Lundi soir", ...] }], portions = portions du foyer par repas
 // Poids moyen d'une pièce (g), pour comparer "2 blancs de poulet" et "500 g de poulet"
 const PIECE_WEIGHTS = [
-  [/garlic/, 5], [/chill?i|jalape/, 15], [/spring onion|scallion|green onion/, 20], [/ginger/, 30],
+  [/garlic/, 5], [/chill?i|jalape|habanero|scotch bonnet|bird.?s eye|serrano|cayenne pepper/, 15], [/spring onion|scallion|green onion/, 20], [/ginger/, 30],
   [/chicken breast/, 150], [/chicken (thigh|leg|drumstick)/, 120], [/chicken/, 200], [/egg yolk|egg white/, 30], [/\beggs?\b/, 60],
   [/courgette|zucchini/, 200], [/aubergine|eggplant/, 250], [/sweet potato/, 250], [/potato/, 150], [/red onion|onion/, 150],
   [/shallot/, 30], [/tomato/, 120], [/carrot/, 100], [/pepper/, 150], [/leek/, 200], [/broccoli/, 350], [/cauliflower/, 600],
@@ -180,7 +180,7 @@ function gramsHint(key, unit, n) {
 // Recette : ajoute l'équivalent en grammes quand la quantité est à l'unité
 function measureWithGrams(enName, measure, shown) {
   try {
-    if (!shown || /≈/.test(shown) || /juice|zest|jus|zeste/i.test(measure + " " + enName)) return shown;
+    if (!shown || /≈/.test(shown) || /\d\s*(g|kg|ml|cl|L)\b/.test(shown) || /juice|zest|jus|zeste/i.test(measure + " " + enName)) return shown;
     const key = normName(enName);
     const p = parseMeasure(measure, key);
     if (!p || !isFinite(p.qty) || p.qty <= 0) return shown;

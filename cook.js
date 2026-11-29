@@ -99,7 +99,7 @@ function openCook(meal, portions) {
   const instr = (typeof cachedTranslation === "function" && cachedTranslation("instr:" + meal.id)) || meal.instr;
   cook.meal = meal;
   cook.portions = portions;
-  cook.steps = splitSteps(instr);
+  cook.steps = splitSteps(convertText(instr));
   cook.i = 0;
   cook.el = document.createElement("div");
   cook.el.className = "cook";
@@ -157,9 +157,9 @@ function drawCook() {
     if (tr) tr.onclick = async () => {
       tr.disabled = true; tr.textContent = "Traduction…";
       try {
-        const fr = await translateLong(m.instr);
+        const fr = await translateLong(convertText(m.instr));
         trLoad()["enfr:instr:" + m.id] = fr; trSave();
-        cook.steps = splitSteps(fr);
+        cook.steps = splitSteps(convertText(fr));
         tr.textContent = "✅ Étapes traduites";
       } catch (e) { tr.textContent = "Traduction indisponible pour le moment"; }
     };

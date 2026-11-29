@@ -179,35 +179,117 @@ const ING_FR = {
 };
 
 const UNIT_FR = [
-  [/\btablespoons?\b|\btbsp?s?\b|\btbls?p?\b/gi, "c. à s."], [/\bteaspoons?\b|\btsps?\b/gi, "c. à c."],
-  [/\bcups?\b/gi, "tasse(s)"], [/\bcloves?\b/gi, "gousse(s)"], [/\bpinch(es)?\b/gi, "pincée"], [/\bhandfuls?\b/gi, "poignée"],
-  [/\bchopped\b/gi, "haché"], [/\bfinely\b/gi, "finement"], [/\bsliced\b/gi, "émincé"], [/\bdiced\b/gi, "en dés"],
-  [/\bminced\b/gi, "haché"], [/\bgrated\b/gi, "râpé"], [/\blarge\b/gi, "gros"], [/\bsmall\b/gi, "petit"], [/\bmedium\b/gi, "moyen"],
-  [/\bto taste\b|\bto serve\b|\bto season\b/gi, "selon goût"], [/\bdash\b/gi, "trait"], [/\bslices?\b/gi, "tranche(s)"],
-  [/\bcans?\b|\btins?\b/gi, "boîte(s)"], [/\bbunch\b/gi, "botte"], [/\bsprigs?\b/gi, "brin(s)"], [/\bjuice of\b/gi, "jus de"],
-  [/\band\b/gi, "et"], [/\bor\b/gi, "ou"], [/\bwhole\b/gi, "entier"], [/\bfresh\b/gi, "frais"], [/\bground\b/gi, "moulu"],
+  [/\btablespoons?\b|\btbsp?s?\.?(?=\s|$)|\btbls?p?\b|\btbs\b/gi, "c. à s."], [/\bteaspoons?\b|\btsps?\.?(?=\s|$)/gi, "c. à c."],
+  [/\bcloves?\b/gi, "gousse(s)"], [/\bpinch(es)?\b/gi, "pincée"], [/\bhandfuls?\b/gi, "poignée"], [/\bsprinkl?(ing|e)\b/gi, "une pincée"],
+  [/\bto taste\b|\bto serve\b|\bto season\b|\bseasoning\b/gi, "selon goût"], [/\bto garnish\b|\bfor garnish\b|\bgarnish\b/gi, "pour décorer"],
+  [/\bfor frying\b/gi, "pour la cuisson"], [/\bas (required|needed)\b/gi, "selon besoin"], [/\boptional\b/gi, "facultatif"],
+  [/\bdash(es)?\b/gi, "trait"], [/\bslices?\b/gi, "tranche(s)"], [/\bcans?\b|\btins?\b/gi, "boîte(s)"], [/\bjars?\b/gi, "bocal"],
+  [/\bpackets?\b|\bpackages?\b|\bpacks?\b|\bsachets?\b/gi, "sachet(s)"], [/\bbunch(es)?\b/gi, "botte"], [/\bsprigs?\b/gi, "brin(s)"],
+  [/\bheads?\b/gi, "tête(s)"], [/\bstalks?\b|\bsticks?\b/gi, "branche(s)"], [/\bleaves\b/gi, "feuilles"], [/\bpieces?\b/gi, "morceau(x)"],
+  [/\bjuice of\b/gi, "jus de"], [/\bzest of\b/gi, "zeste de"], [/\bjuice\b/gi, "jus"], [/\bzest\b/gi, "zeste"],
+  [/\bfinely chopped\b/gi, "finement haché"], [/\broughly chopped\b|\bcoarsely chopped\b/gi, "grossièrement haché"],
+  [/\bthinly sliced\b/gi, "en fines tranches"], [/\bcut into\b/gi, "coupé en"], [/\bcubed\b/gi, "en cubes"], [/\bcubes?\b/gi, "cubes"],
+  [/\bchopped\b/gi, "haché"], [/\bfinely\b/gi, "finement"], [/\bthinly\b/gi, "finement"], [/\broughly\b/gi, "grossièrement"], [/\bsliced\b/gi, "émincé"],
+  [/\bdiced\b/gi, "en dés"], [/\bminced\b/gi, "haché"], [/\bgrated\b|\bshredded\b/gi, "râpé"], [/\bcrushed\b/gi, "écrasé"], [/\bpeeled\b/gi, "épluché"],
+  [/\bhalved\b/gi, "coupé en deux"], [/\bquartered\b/gi, "en quartiers"], [/\bdrained\b/gi, "égoutté"], [/\brinsed\b/gi, "rincé"],
+  [/\bbeaten\b/gi, "battu"], [/\bsoftened\b/gi, "ramolli"], [/\bmelted\b/gi, "fondu"], [/\bcooked\b/gi, "cuit"], [/\bboiled\b/gi, "bouilli"],
+  [/\bfrozen\b/gi, "surgelé"], [/\bdried\b/gi, "séché"], [/\bsoaked\b/gi, "trempé"], [/\bboneless\b/gi, "désossé(s)"], [/\bskinless\b/gi, "sans peau"],
+  [/\bskin[- ]on\b/gi, "avec la peau"], [/\bbone[- ]in\b/gi, "avec l'os"], [/\btrimmed\b/gi, "paré"], [/\bseeded\b|\bdeseeded\b/gi, "épépiné"],
+  [/\bat room temperature\b/gi, "à température ambiante"], [/\bcold\b/gi, "froid"], [/\bwarm\b/gi, "tiède"], [/\bhot\b/gi, "chaud"],
+  [/\bextra[- ]large\b/gi, "très gros"], [/\blarge\b/gi, "gros"], [/\bsmall\b/gi, "petit"], [/\bmedium\b/gi, "moyen"], [/\bbig\b/gi, "gros"],
+  [/\bred\b/gi, "rouge"], [/\bgreen\b/gi, "vert"], [/\byellow\b/gi, "jaune"], [/\bwhite\b/gi, "blanc"], [/\bblack\b/gi, "noir"],
+  [/\bwhole\b/gi, "entier"], [/\bfresh\b/gi, "frais"], [/\bground\b/gi, "moulu"], [/\bripe\b/gi, "mûr"], [/\bheaped\b/gi, "bombée"], [/\blevel\b/gi, "rase"],
+  [/\babout\b|\baround\b|\bapprox\.?/gi, "environ"], [/\bfew\b/gi, "quelques"], [/\bplus\b/gi, "plus"], [/\bextra\b/gi, "en plus"],
+  [/\band\b/gi, "et"], [/\bor\b/gi, "ou"], [/\bof\b/gi, "de"], [/\bfor\b/gi, "pour"], [/\bwith\b/gi, "avec"], [/\bin\b/gi, "en"],
+];
+
+// Grammes pour une tasse (cup US ≈ 240 ml) d'ingrédients solides
+const CUP_GRAMS = [
+  [/flour|farine/, 125], [/icing sugar|powdered sugar/, 120], [/brown sugar/, 220], [/sugar/, 200], [/\brice\b/, 190], [/oats/, 90],
+  [/parmesan|pecorino|grated cheese|cheddar|mozzarella|cheese/, 100], [/breadcrumbs|panko/, 60], [/butter/, 225],
+  [/almond|walnut|cashew|peanut|pecan|hazelnut|nuts/, 140], [/spinach|rocket|lettuce|kale|basil|parsley|coriander|cilantro|herbs?/, 30],
+  [/peas|corn|sweetcorn/, 150], [/beans|chickpea|lentil/, 180], [/quinoa|couscous|bulgur/, 170], [/pasta|macaroni|penne|farfalle/, 100],
+  [/mushroom/, 70], [/onion|shallot|pepper|carrot|celery|tomato|courgette|zucchini|broccoli|cabbage|squash/, 150],
+  [/coconut/, 85], [/cocoa/, 100], [/chocolate/, 170], [/raisin|cranberr/, 150], [/berries|blueberr|strawberr|raspberr/, 150],
 ];
 
 function fracToNum(s) {
+  s = String(s).trim().replace(",", ".");
+  if (/\s/.test(s)) return s.split(/\s+/).reduce((t, x) => t + fracToNum(x), 0);
   if (s.includes("/")) { const [a, b] = s.split("/").map(Number); return b ? a / b : 0; }
   return Number(s);
 }
 
-function measureFr(m) {
+function numFr(n) {
+  return String(Math.round(n * 10) / 10).replace(".", ",");
+}
+
+function gramsText(g) {
+  if (g >= 1000) return numFr(Math.round(g / 100) / 10) + " kg";
+  return (g < 20 ? Math.max(1, Math.round(g)) : g < 100 ? Math.round(g / 5) * 5 : Math.round(g / 10) * 10) + " g";
+}
+
+function mlText(ml) {
+  if (ml >= 1000) return numFr(Math.round(ml / 100) / 10) + " L";
+  if (ml < 100 && ml >= 10) return numFr(Math.round(ml / 10)) + " cl";
+  return (ml < 10 ? Math.max(1, Math.round(ml)) : Math.round(ml / 10) * 10) + " ml";
+}
+
+const LIQUID_NAME = /(milk|lait|water|eau|stock|broth|bouillon|cream|crème|juice|jus|wine|vin|oil|huile|sauce|vinegar|vinaigre|passata|yogh?urt|beer|bière|syrup|sirop|honey|miel|coconut milk)/;
+
+// Mesure affichée en unités françaises : g, kg, ml, cl, L, cm, °C, c. à s.…
+function measureFr(m, name = "") {
   if (!m) return "";
-  let s = m.trim();
-  s = s.replace(/(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+)\s*(lbs?|pounds?)\b/gi, (_, n) => `${Math.round(n.split(/\s+/).reduce((t, x) => t + fracToNum(x), 0) * 454 / 10) * 10} g`);
-  s = s.replace(/(\d+(?:\.\d+)?|\d+\/\d+)\s*(oz|ounces?)\b/gi, (_, n) => `${Math.round(fracToNum(n) * 28.35 / 5) * 5} g`);
-  s = s.replace(/(\d+(?:\.\d+)?)\s*°?\s*F\b/g, (_, n) => `${Math.round((Number(n) - 32) * 5 / 9 / 5) * 5} °C`);
-  UNIT_FR.forEach(([re, fr]) => { s = s.replace(re, fr); });
-  return s;
+  let s = convertUnits(m, name);
+  UNIT_FR.forEach(([r, fr]) => { s = s.replace(r, fr); });
+  return s.replace(/\s+/g, " ").replace(/\s+([,)])/g, "$1").trim();
+}
+
+// Convertit les unités impériales (oz, lb, cups, inch, °F…) en unités françaises, dans une mesure ou un texte
+function convertUnits(m, name = "", prose = false) {
+  if (!m) return "";
+  const key = String(name).toLowerCase();
+  let s = " " + String(m).trim().replace(/½/g, " 1/2").replace(/¼/g, " 1/4").replace(/¾/g, " 3/4").replace(/⅓/g, " 1/3").replace(/⅔/g, " 2/3") + " ";
+  const N = String.raw`(\d+(?:[.,]\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+)`;
+  const re = (u) => new RegExp(N + String.raw`\s*-?\s*` + u, "gi");
+  s = s.replace(re(String.raw`(?:fl\.?\s*oz|fluid ounces?)\.?`), (_, n) => mlText(fracToNum(n) * 30));
+  s = s.replace(re(String.raw`(?:lbs?|pounds?)\b\.?`), (_, n) => gramsText(fracToNum(n) * 454));
+  s = s.replace(re(String.raw`(?:oz|ounces?)\b\.?`), (_, n) => gramsText(fracToNum(n) * 28.35));
+  s = s.replace(re(String.raw`(?:sticks?)\s+(?:of\s+)?butter\b`), (_, n) => gramsText(fracToNum(n) * 113));
+  if (/butter|beurre/.test(key)) s = s.replace(re(String.raw`sticks?\b`), (_, n) => gramsText(fracToNum(n) * 113));
+  const cm = (n) => { const v = fracToNum(n) * 2.5; return numFr(v < 3 ? Math.max(0.5, Math.round(v * 2 - 0.01) / 2) : Math.round(v)) + " cm"; };
+  if (!prose) s = s.replace(new RegExp(String.raw`cut into\s+` + N + String.raw`\s*-?\s*(?:inch(?:es)?|in\.?|")\s+(cubes|pieces|chunks|slices|strips|rounds)`, "gi"),
+    (_, n, w) => `coupé en ${{ cubes: "cubes", pieces: "morceaux", chunks: "morceaux", slices: "tranches", strips: "lanières", rounds: "rondelles" }[w.toLowerCase()]} de ${cm(n)}`);
+  s = s.replace(re(String.raw`(?:pints?)\b`), (_, n) => mlText(fracToNum(n) * 568));
+  s = s.replace(re(String.raw`(?:quarts?)\b`), (_, n) => mlText(fracToNum(n) * 950));
+  s = s.replace(re(String.raw`(?:gallons?)\b`), (_, n) => mlText(fracToNum(n) * 3785));
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*-?\s*(?:inch(?:es)?|in\.|")/gi, (_, a, b) => `${Math.round(fracToNum(a) * 2.5)} x ${Math.round(fracToNum(b) * 2.5)} cm`);
+  s = s.replace(re(String.raw`(?:inch(?:es)?|in\.|")(?=[\s,.;:)-]|$)`), (_, n) => cm(n));
+  s = s.replace(re(String.raw`cups?\b`), (_, n) => {
+    const q = fracToNum(n);
+    const hit = !LIQUID_NAME.test(key) && CUP_GRAMS.find(([r]) => r.test(key));
+    return hit ? gramsText(q * hit[1]) : mlText(q * 240);
+  });
+  s = s.replace(/(-?\d+(?:\.\d+)?)\s*°?\s*F(?![a-zA-Z])/g, (_, n) => { const c = (Number(n) - 32) * 5 / 9; return `${c >= 100 ? Math.round(c / 10) * 10 : Math.round(c / 5) * 5} °C`; });
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l)\b(?!\S)/gi, (_, n, u) => `${n.replace(".", ",")} ${u.toLowerCase() === "l" ? "L" : u.toLowerCase()}`);
+  s = s.replace(/(\d)\s*(g|ml)(?=[a-z])/gi, "$1 $2 ");
+  return s.slice(1, -1);
+}
+
+// Pour les étapes d'une recette : °F et unités impériales -> unités françaises
+function convertText(t) {
+  if (!t) return t;
+  let s = String(t).replace(/(\d+)\s*(?:°|º|degrees?|degrés?)\s*(?:F\b|Fahrenheit)/gi, "$1F").replace(/(\d{3})\s*f\b(?=\s*oven)/gi, "$1F");
+  s = s.replace(/(\d+)\s*(?:°|º|degrees?|degrés?)?\s*C\s*\/\s*\d+\s*(?:°|º)?\s*F\b/gi, "$1 °C"); // "180C/350F"
+  s = s.replace(/\(\s*\d+\s*(?:°|º)?\s*F\s*\)/g, ""); // "180 °C (350 °F)"
+  return convertUnits(s, "", true).replace(/ °C\s+([.,;)])/g, " °C$1");
 }
 
 // Liste d'ingrédients affichable [nom, quantité] (recettes FR : texte d'origine)
 function ingredientList(m) {
   const g = (en, q, shown) => (typeof measureWithGrams === "function" ? measureWithGrams(en, q, shown) : shown);
   if (m.ingFr) return m.ingFr.map(([n, q], i) => [n, g(m.ing[i] ? m.ing[i][0] : n, m.ing[i] ? m.ing[i][1] : q, q)]);
-  return m.ing.map(([n, q]) => [ingredientFr(n), g(n, q, measureFr(q))]);
+  return m.ing.map(([n, q]) => [ingredientFr(n), g(n, q, measureFr(q, n))]);
 }
 
 // Photo d'une recette (TheMealDB : tailles /preview /medium ; Wikibooks : URL directe ; sinon illustration)
@@ -655,5 +737,5 @@ async function translateLong(text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { fridgeUses, fridgeMatcher, frToEn, analyse, trimMeal, buildContext, eligible, generateMenu, score, reasons, measureFr, ingredientFr, allowedByDiet };
+  module.exports = { fridgeUses, fridgeMatcher, frToEn, analyse, trimMeal, buildContext, eligible, generateMenu, score, reasons, measureFr, convertText, ingredientFr, allowedByDiet };
 }
