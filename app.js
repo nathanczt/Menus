@@ -664,6 +664,7 @@ function mealHtml(slotKey, label, m, ctx, opts = {}) {
         ${why.length ? `<div class="why">👍 Tu aimes : ${why.map(esc).join(", ")}</div>` : ""}
         <div class="meal-actions">
           ${opts.readonly ? "" : `<button class="small" data-swap="${slotKey}">🔄 Changer</button>`}
+          ${opts.movable === false ? "" : `<button class="small" data-move="${slotKey}">📅 Déplacer</button>`}
           <button class="small" data-cook="${esc(m.id)}" data-portions="${portions * (opts.feeds ? 2 : 1)}">👩‍🍳 Cuisiner</button>
           ${rateButtons(m.id)}
         </div>
@@ -742,8 +743,52 @@ async function drawMenus() {
   app.querySelector("#regen").onclick = () => { state.menuSig = null; Object.keys(skipped).forEach((k) => delete skipped[k]); renderMenus(); };
   app.querySelectorAll("[data-swap]").forEach((b) => { b.onclick = () => swapMeal(b.dataset.swap, b); });
   app.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
+  const cooked = ctx.slots.filter((sl) => !sl.leftoverOf && state.menu[sl.key]).map((sl) => sl.key);
+  app.querySelectorAll("[data-move]").forEach((b) => {
+    b.onclick = () => openMovePanel(b.dataset.move, cooked, (k) => state.menuMeals[state.menu[k]], (other) => {
+      const a = b.dataset.move;
+      [state.menu[a], state.menu[other]] = [state.menu[other], state.menu[a]];
+      saveState();
+      keepScroll(drawMenus);
+      toast("📅 Repas échangés");
+    });
+  });
 
   translateTitles();
+}
+
+function slotLabel(key) {
+  const [day, mealId] = key.split("-");
+  const meal = MEALS.find((m) => m.id === mealId);
+  return `${day} ${meal ? meal.label.toLowerCase() : mealId}`;
+}
+
+// 📅 Déplacer : choisir avec quel autre repas de la semaine échanger le jour
+function openMovePanel(slotKey, keys, mealAt, onPick) {
+  const art = app.querySelector(`[data-slot="${CSS.escape(slotKey)}"]`);
+  if (!art) return;
+  const existing = art.querySelector(".alts");
+  if (existing) { existing.remove(); if (existing.classList.contains("moves")) return; }
+  const others = keys.filter((k) => k !== slotKey);
+  art.querySelector(".meal-body").insertAdjacentHTML("beforeend", `
+    <div class="alts moves">
+      <div class="alts-head"><strong>Échanger avec quel repas ?</strong>
+        <button class="small" data-close aria-label="Fermer">✕</button>
+      </div>
+      ${others.length ? others.map((k) => {
+        const m = mealAt(k);
+        return `<button class="alt" data-moveto="${k}">
+          ${m ? `<img src="${esc(thumbOf(m))}" alt="" loading="lazy">` : ""}
+          <span class="alt-text">
+            <span class="alt-label">${esc(slotLabel(k))}</span>
+            <span class="alt-title">${m ? esc(mealTitle(m)) : "—"}</span>
+          </span>
+        </button>`;
+      }).join("") : `<p class="hint">Aucun autre repas à cuisiner cette semaine.</p>`}
+    </div>`);
+  const panel = art.querySelector(".moves");
+  panel.querySelector("[data-close]").onclick = () => panel.remove();
+  panel.querySelectorAll("[data-moveto]").forEach((x) => { x.onclick = () => onPick(x.dataset.moveto); });
 }
 
 // 🔄 Changer : propose plusieurs alternatives (plus rapide, plus healthy, moins chère, surprise)
@@ -1231,6 +1276,32 @@ function renderWeekMenus(w, body) {
     return items.length ? `<section class="card day"><h2>${d}</h2>${items.join("")}</section>` : "";
   }).join("");
   body.querySelectorAll("[data-translate]").forEach((b) => { b.onclick = () => translateInstructions(b.dataset.translate, b); });
+  const lo = w.leftovers || {};
+  const cooked = DAYS.flatMap((d) => MEALS.map((m) => d + "-" + m.id)).filter((k) => w.menu[k] && !lo[k]);
+  body.querySelectorAll("[data-move]").forEach((b) => {
+    b.onclick = () => openMovePanel(b.dataset.move, cooked, (k) => w.meals[w.menu[k]], (other) => {
+      const a = b.dataset.move;
+      [w.menu[a], w.menu[other]] = [w.menu[other], w.menu[a]];
+      Object.keys(lo).forEach((k) => { w.menu[k] = w.menu[lo[k]]; }); // les restes suivent le plat
+      // la liste change si un plat passe sur / quitte un dîner « en double »
+      const byId = {};
+      Object.keys(w.menu).forEach((k) => { const id = w.menu[k]; if (w.meals[id]) (byId[id] = byId[id] || { meal: w.meals[id], slots: [] }).slots.push(k); });
+      const st2 = settingsState(w);
+      w.items = buildShoppingList(Object.values(byId), portionsOf(st2), buildContext(st2, [], []).fridge)
+        .map(({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+      w.updated = Date.now();
+      if (state.currentWeekId === w.id && w.genId === state.menuGenId && state.menu) {
+        // garde l'étape Menus alignée avec la semaine enregistrée
+        const ctx2 = buildContext(state, [], []);
+        ctx2.slots.forEach((sl) => { if (!sl.leftoverOf && w.menu[sl.key]) state.menu[sl.key] = w.menu[sl.key]; });
+        saveState();
+      }
+      persistSaved();
+      scheduleSync();
+      keepScroll(() => renderWeekMenus(w, body));
+      toast("📅 Repas échangés · liste de courses à jour");
+    });
+  });
   translateTitles(w.meals);
 }
 

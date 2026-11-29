@@ -45,3 +45,5 @@ Les réponses sont enregistrées dans le navigateur (localStorage).
 
 ## Lancer
 Aucune installation : ouvrir `index.html` dans un navigateur.
+
+- **📅 Déplacer un repas** : sous chaque plat (étape Menus ou semaine enregistrée), choisis un autre repas de la semaine pour échanger leurs jours. Les restes 🍱 suivent le plat et la liste de courses se met à jour.
