@@ -149,11 +149,17 @@ function roundShop(qty, unit) {
 // meals = [{ meal, slots: ["Lundi soir", ...] }], portions = portions du foyer par repas
 // Poids moyen d'une pièce (g), pour comparer "2 blancs de poulet" et "500 g de poulet"
 const PIECE_WEIGHTS = [
+  [/garlic/, 5], [/chill?i|jalape/, 15], [/spring onion|scallion|green onion/, 20], [/ginger/, 30],
   [/chicken breast/, 150], [/chicken (thigh|leg|drumstick)/, 120], [/chicken/, 200], [/egg yolk|egg white/, 30], [/\beggs?\b/, 60],
   [/courgette|zucchini/, 200], [/aubergine|eggplant/, 250], [/sweet potato/, 250], [/potato/, 150], [/red onion|onion/, 150],
   [/shallot/, 30], [/tomato/, 120], [/carrot/, 100], [/pepper/, 150], [/leek/, 200], [/broccoli/, 350], [/cauliflower/, 600],
   [/avocado/, 180], [/cucumber/, 300], [/lemon|lime/, 100], [/apple/, 150], [/mushroom/, 20], [/steak|pork chop|chops?/, 180],
   [/sausage/, 70], [/salmon|cod|fillet/, 130], [/mozzarella/, 125], [/celery/, 40],
+  [/banana/, 120], [/pear/, 170], [/orange/, 200], [/peach|nectarine/, 150], [/mango/, 300], [/pineapple/, 1200],
+  [/lettuce|salad/, 300], [/cabbage/, 900], [/fennel/, 250], [/beetroot/, 150], [/turnip/, 150], [/parsnip/, 150],
+  [/squash|pumpkin/, 1000], [/corn/, 250], [/bacon|pancetta/, 25], [/ham/, 40], [/tortilla|wrap/, 60],
+  [/pitta|pita|naan/, 80], [/baguette/, 250], [/bread roll|bun/, 60], [/burrata/, 125], [/feta/, 200], [/camembert/, 250],
+  [/lamb chop/, 90], [/duck breast/, 300], [/prawn|shrimp/, 15], [/scallop/, 25],
 ];
 const LIQUID = /(milk|cream|stock|broth|juice|passata|yogh?urt|wine|oil|sauce|coconut)/;
 
@@ -239,6 +245,13 @@ function buildShoppingList(meals, portions, fridge = []) {
     const parts = entries.map(([u, q]) => {
       let { text } = roundShop(q, u);
       if (u === "pc" && it.key === "garlic") text += " gousse" + (Math.ceil(q) > 1 ? "s" : "");
+      // à l'unité : on ajoute l'équivalent en grammes
+      const w = u === "pc" ? pieceWeight(it.key) : u === "boite" ? 400 : null;
+      if (w) {
+        const n = Math.max(1, Math.ceil(q - 0.05));
+        const g = n * w;
+        text += ` (≈ ${g >= 1000 ? String(Math.round(g / 100) / 10).replace(".", ",") + " kg" : (g < 50 ? Math.round(g / 5) * 5 || 5 : Math.round(g / 10) * 10) + " g"})`;
+      }
       return text;
     });
     if (it.covered) return { ...it, aisle: "frigo", recipes: [...it.recipes], qtyText: "" };

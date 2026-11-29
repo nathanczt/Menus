@@ -963,18 +963,19 @@ function saveCurrentWeek() {
   }));
   const items = buildShoppingList(Object.values(byId), portionsOf(state), buildContext(state, [], []).fridge)
     .map(({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+  const itemsV = ITEMS_V;
   const meals = {};
   Object.keys(byId).forEach((id) => { meals[id] = state.menuMeals[id]; });
 
   let w = saved.find((x) => x.id === state.currentWeekId && x.genId === state.menuGenId);
   if (w) {
-    Object.assign(w, { date: Date.now(), updated: Date.now(), settings, menu: fullMenu, leftovers, meals, items });
+    Object.assign(w, { date: Date.now(), updated: Date.now(), settings, menu: fullMenu, leftovers, meals, items, itemsV });
   } else {
     const now = Date.now();
     w = {
       id: now.toString(36), genId: state.menuGenId, date: now,
       name: "Menus du " + new Date(now).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }),
-      updated: now, settings, menu: fullMenu, leftovers, meals, items, checked: {}, extra: [],
+      updated: now, settings, menu: fullMenu, leftovers, meals, items, itemsV, checked: {}, extra: [],
     };
     saved.unshift(w);
   }
@@ -1284,11 +1285,7 @@ function renderWeekMenus(w, body) {
       [w.menu[a], w.menu[other]] = [w.menu[other], w.menu[a]];
       Object.keys(lo).forEach((k) => { w.menu[k] = w.menu[lo[k]]; }); // les restes suivent le plat
       // la liste change si un plat passe sur / quitte un dîner « en double »
-      const byId = {};
-      Object.keys(w.menu).forEach((k) => { const id = w.menu[k]; if (w.meals[id]) (byId[id] = byId[id] || { meal: w.meals[id], slots: [] }).slots.push(k); });
-      const st2 = settingsState(w);
-      w.items = buildShoppingList(Object.values(byId), portionsOf(st2), buildContext(st2, [], []).fridge)
-        .map(({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+      rebuildWeekItems(w);
       w.updated = Date.now();
       if (state.currentWeekId === w.id && w.genId === state.menuGenId && state.menu) {
         // garde l'étape Menus alignée avec la semaine enregistrée
@@ -1338,7 +1335,21 @@ function shoppingText(w, items) {
   return lines.join("\n");
 }
 
+// Recalcule la liste d'une semaine enregistrée (les cases cochées sont gardées : même clé d'article)
+const ITEMS_V = 2;
+function rebuildWeekItems(w) {
+  const byId = {};
+  Object.keys(w.menu).forEach((k) => { const id = w.menu[k]; if (w.meals[id]) (byId[id] = byId[id] || { meal: w.meals[id], slots: [] }).slots.push(k); });
+  const st = settingsState(w);
+  w.items = buildShoppingList(Object.values(byId), portionsOf(st), buildContext(st, [], []).fridge)
+    .map(({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }) => ({ key, name, frName, aisle, qtyText, recipes, fromFridge, fridgeNote, fridgeLabel }));
+  w.itemsV = ITEMS_V;
+}
+
 function renderWeekShopping(w, body) {
+  if ((w.itemsV || 1) < ITEMS_V && w.meals && w.menu) {
+    try { rebuildWeekItems(w); persistSaved(); } catch (e) { /* garde l'ancienne liste */ }
+  }
   const st = settingsState(w);
   const items = weekItems(w);
   const titleOf = (id) => (w.meals[id] ? mealTitle(w.meals[id]) : "");
