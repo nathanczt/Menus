@@ -1,4 +1,4 @@
-// Sculpte le corps et la tenue, calcule leurs liens aux os, et écrit body-data.js.
+// Sculpte le corps, les bandes et les sandales, calcule leurs liens aux os, et écrit body-data.js.
 // Le corps est un volume mathématique (distance signée) maillé en une seule peau ; chaque vêtement est
 // ce même volume, gonflé puis découpé. Les poids dépendent seulement de la position : peau et tissu plient ensemble.
 //   node build-body.mjs
@@ -299,33 +299,9 @@ function hem(M, sdf, thick = 0.004, inside = 0.014) {
 }
 
 // ---- Tenue ----
-const wob = (x, y, z, f) => Math.sin(f * (y + 0.5 * z)) * Math.sin(f * 0.37 * (x * 1.3 - z) + 1.7);
-const wrapLine = (x, y) => { const a = [0, 1.30], b = [-0.125, 1.00], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return ((x - a[0]) * dy - (y - a[1]) * dx) / -l; }; // > 0 : pan du dessus
 const jacketBase = (x, y, z) => { const X = Math.abs(x); let d = trunkD(X, y, z); if (X > 0.02) d = smin(d, armD(X, y, z), 0.06); if (y < 1.14) d = smin(d, legD(X, y, z), 0.05); return d; };
-const jacketD = (x, y, z) => {
-  const X = Math.abs(x), sl = ss(0.22, 0.60, X);
-  let o = 0.017 + 0.010 * sl - 0.013 * ss(0.62, 0.69, X) - 0.006 * ss(1.40, 1.48, y) + 0.004 * ss(0.98, 0.90, y);
-  if (z > 0 && y < 1.32 && y > 0.86) o += 0.004 * ss(-0.002, 0.002, wrapLine(x, y));
-  o += 0.0022 * Math.sin(150 * X + 40 * z) * ss(0.13, 0.03, Math.abs(X - 0.445)) + 0.0018 * wob(X, y, z, 70) * (1 - ss(0.3, 0.4, X));
-  return jacketBase(x, y, z) - o;
-};
-const neckline = (x, y, z) => Math.min(1.482 - y - 0.25 * Math.max(0, z) + 1.6 * Math.max(0, Math.abs(x) - 0.070), Math.abs(x) - (y - 1.30) * 0.40 + 0.25 * ss(0.025, -0.01, z));
-// Galon le long du col et du pan croisé
-const trim = (x, y, z) => Math.max(0.020 - neckline(x, y, z), z > 0 && y < 1.33 && y > 1.0 ? 0.020 - Math.abs(wrapLine(x, y) - 0.020) : -1);
-const jacketC = (x, y, z) => Math.min(W[0] - 0.012 - Math.abs(x), y - 0.872, neckline(x, y, z));
-const pantsBase = (x, y, z) => { const X = Math.abs(x); return smin(trunkD(X, y, z), legD(X, y, z), 0.045); };
-const pantsD = (x, y, z) => {
-  const X = Math.abs(x), leg = ss(0.88, 0.74, y);
-  const puff = 0.016 * leg * ss(0.27, 0.36, y), o = 0.009 + puff + 0.0025 * Math.sin(130 * y + 30 * z) * ss(0.13, 0.03, Math.abs(y - 0.48)) + 0.002 * wob(X, y, z, 60) * leg + 0.002 * Math.sin(170 * y) * ss(0.42, 0.33, y);
-  return pantsBase(x, y, z) - o;
-};
-const pantsC = (x, y) => Math.min(1.035 - y, y - 0.285);
 const wrapsD = (x, y, z) => legD(Math.abs(x), y, z) - 0.0065 - 0.0022 * Math.abs(Math.sin(95 * (y + 0.12 * z)));
 const wrapsC = (x, y) => Math.min(0.325 - y, y - 0.108);
-const guardD = (x, y, z) => { const X = Math.abs(x); return armD(X, y, z) - 0.0275 + 0.010 * ss(0.60, 0.67, X) - 0.0016 * ss(0.2, 0.7, Math.sin(210 * X)); };
-const guardC = (x) => Math.min(Math.abs(x) - 0.525, 0.662 - Math.abs(x));
-const beltD = (x, y, z) => jacketBase(x, y, z) - 0.029 - 0.0012 * Math.sin(260 * y);
-const beltC = (x, y) => Math.min(1.052 - y, y - 0.992);
 const solid = (x, z) => { // empreinte de la semelle
   const c = [[F[0], -0.024, 0.038], [F[0] - 0.001, 0.118, 0.050], [F[0] - 0.007, 0.164, 0.042]]; let d = 1;
   for (let i = 0; i < 2; i++) { const [ax, az, ar] = c[i], [bx, bz, br] = c[i + 1], t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) - ar - (br - ar) * t); }
@@ -361,28 +337,23 @@ corps() {
   return mirror(M);
 },
 sous: () => half(underD, underC, 0.005, [0.3, 0.70, 1.50], 4500, [0.003, 0.004]),
-veste() {
-  let M = surface(jacketD, axis([[-0.72, 0.72, 0.005]]), axis([[0.84, 1.53, 0.005]]), axis([[-0.2, 0.2, 0.005]]));
-  M = cut(M, jacketC);
-  M = cut(M, trim, false);
-  M = simplify(M, jacketD, 17000, trim);
-  return hem(M, jacketD, 0.005, 0.016);
-},
-pantalon: () => half(pantsD, pantsC, 0.005, [0.24, 0.26, 1.06], 7000, [0.004, 0.012]),
 bandes: () => half(wrapsD, wrapsC, 0.004, [0.2, 0.08, 0.35], 2600, [0.004, 0.006]),
 sandales() {
   const a = half(shoeD, shoeC, 0.0035, [0.2, -0.01, 0.15], 2600, [0.004, 0.006]), s = half(soleD, null, 0.003, [0.2, -0.015, 0.015], 1100), n = a.P.length / 3;
   a.sole = a.I.length / 3; a.P.push(...s.P); a.tag.push(...s.tag); for (const i of s.I) a.I.push(i + n);
   return a;
 },
-brassards: () => half(guardD, guardC, 0.004, [0.72, 1.34, 1.50], 2200, [0.005, 0.010]),
-ceinture: () => half(beltD, beltC, 0.005, [0.24, 0.96, 1.08], 1400, [0.006, 0.006]),
 };
 function half(sdf, cov, step, box, tris, hm = [0.004, 0.014]) {
   let M = surface(sdf, axis([[-step, box[0], step]]), axis([[box[1], box[2], step]]), axis([[box[3] ?? -0.2, box[4] ?? 0.22, step]]));
   M = cut(M, (x) => x); if (cov) M = cut(M, cov);
   M = simplify(M, sdf, tris); return cov ? hem(mirror(M), sdf, ...hm) : mirror(M);
 }
+export { bodyD, weights, R as REST_POSE };
+const names = Object.keys(rig.bones);
+// Importé par un autre script (fit-outfit.mjs), ce fichier ne fabrique rien.
+if (!isMainThread || process.argv[1]?.endsWith('build-body.mjs')) await main();
+async function main() {
 // Une pièce par fil d'exécution.
 if (!isMainThread) { parentPort.postMessage(PIECES[workerData]()); process.exit(); }
 const out = Object.fromEntries(await Promise.all(Object.keys(PIECES).map((n) => new Promise((ok, ko) => {
@@ -392,8 +363,8 @@ const out = Object.fromEntries(await Promise.all(Object.keys(PIECES).map((n) => 
 }))));
 
 // ---- Écriture : positions sur 16 bits, 4 os par sommet, et par triangle ce qui le recouvre ----
-const names = Object.keys(rig.bones), bit = Object.fromEntries(Object.keys(GARMENTS).map((g, i) => [g, 1 << i]));
-const deep = { veste: (...p) => jacketC(...p) > 0.030, pantalon: (...p) => pantsC(...p) > 0.030 || (wrapsC(...p) > 0.02), sandales: (...p) => shoeC(...p) > 0.018 };
+const bit = Object.fromEntries(Object.keys(GARMENTS).map((g, i) => [g, 1 << i]));
+const deep = { pantalon: (...p) => wrapsC(...p) > 0.02, sandales: (...p) => shoeC(...p) > 0.018 };
 const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64'), data = {};
 for (const [name, M] of Object.entries(out)) {
   const n = M.P.length / 3, pos = new Int16Array(n * 3), ji = new Uint8Array(n * 4), jw = new Uint8Array(n * 4), T = M.I.length / 3, mask = new Uint8Array(T), part = new Uint8Array(T), I = [], nor = new Int8Array(name === 'corps' ? n * 3 : 0);
@@ -412,8 +383,6 @@ for (const [name, M] of Object.entries(out)) {
     if (name === 'corps') { if (v.every((i) => underC(M.P[i * 3], M.P[i * 3 + 1], M.P[i * 3 + 2]) > 0.010)) continue; }
     const q = I.length / 3;
     if (name === 'corps' || name === 'sous') for (const g in deep) if (deep[g](...c)) mask[q] |= bit[g];
-    if (name === 'pantalon' && c[1] > 0.925) mask[q] |= bit.veste;
-    if (name === 'veste' && trim(...c) > 0) part[q] = 1;
     if (M.sole && t >= M.sole) part[q] = 1;
     I.push(...v);
   }
@@ -423,3 +392,4 @@ for (const [name, M] of Object.entries(out)) {
 const js = `// Fichier généré par build-body.mjs : ne pas modifier à la main.\nexport const BONES = ${JSON.stringify(names)};\nexport const DATA = ${JSON.stringify(data)};\n`;
 writeFileSync(new URL('./body-data.js', import.meta.url), js);
 console.log('body-data.js', (js.length / 1e6).toFixed(1), 'Mo');
+}

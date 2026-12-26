@@ -4,23 +4,39 @@ import { createRig } from './rig.js';
 import { Parts } from './parts.js';
 
 /** Pièces qu'on peut mettre ou retirer. */
-export const GARMENTS = { veste: 'Veste et ceinture', pantalon: 'Pantalon et bandes', sandales: 'Sandales', accessoires: 'Accessoires' };
-export const COLORS = { peau: '#e9b48d', sous: '#8b909c', tissu: '#17181d', galon: '#33353f', bandes: '#40434e', ceinture: '#b3261e', semelle: '#5a4636', levres: '#a8604c', iris: '#5b3a22', cheveux: '#1b1a1f' };
+export const GARMENTS = { veste: 'Veste', pantalon: 'Pantalon et bandes', sandales: 'Sandales', accessoires: 'Accessoires' };
+export const COLORS = { peau: '#e9b48d', sous: '#26272b', tissu: '#211e20', bandes: '#c9b8b0', semelle: '#5a4636', levres: '#a8604c', iris: '#5b3a22', cheveux: '#1b1a1f' };
 // maillage -> [pièce de tenue ou null, couleur, couleur du galon]
 const LOOK = {
-  corps: [null, 'peau'], sous: [null, 'sous'], veste: ['veste', 'tissu', 'galon'], pantalon: ['pantalon', 'tissu'], bandes: ['pantalon', 'bandes'],
-  sandales: ['sandales', 'tissu', 'semelle'], brassards: ['veste', 'bandes'], ceinture: ['veste', 'ceinture'],
+  corps: [null, 'peau'], sous: [null, 'sous'], bandes: ['pantalon', 'bandes'], sandales: ['sandales', 'tissu', 'semelle'],
+  veste: ['veste', 'texture'], pantalon: ['pantalon', 'texture'], // tenue modelée à part : ses couleurs sont dans tenue/*.jpg
 };
 
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 let decoded;
+/** Matière d'une pièce texturée. Hors navigateur (export), les images sont ajoutées au fichier par export.mjs. */
+function cloth(name) {
+  const m = new THREE.MeshStandardMaterial({ name });
+  if (typeof document === 'undefined') return m;
+  // Envers du tissu : noir mat et reculé de 3 cm, il ne se voit que là où une emmanchure ou un pli s'ouvre sur le vide.
+  m.side = THREE.DoubleSide; m.shadowSide = THREE.FrontSide;
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight = vec3(0.006);\ngl_FragDepth = gl_FragCoord.z + (gl_FrontFacing ? 0.0 : (1.0 - gl_FragCoord.z) * 0.03 / (vViewPosition.z + 0.03));\n#include <opaque_fragment>'); };
+  const L = new THREE.TextureLoader(), tex = (k, srgb) => { const t = L.load(new URL(`./tenue/${name}-${k}.jpg`, import.meta.url).href); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  m.map = tex('couleur', true); m.normalMap = tex('relief'); m.roughnessMap = m.metalnessMap = tex('orm'); m.metalness = 1;
+  return m;
+}
 async function load() {
   if (decoded) return decoded;
-  const { BONES, DATA } = await import('./body-data.js');
+  const [{ BONES, DATA }, { OUTFIT, HIDE }] = await Promise.all([import('./body-data.js'), import('./outfit-data.js')]);
   decoded = { bones: BONES, meshes: {} };
   for (const [k, d] of Object.entries(DATA)) decoded.meshes[k] = {
     n: d.n, nor: new Int8Array(bytes(d.nor).buffer), pos: new Int16Array(bytes(d.pos).buffer), ji: bytes(d.ji), jw: bytes(d.jw), idx: new Uint16Array(bytes(d.idx).buffer), mask: bytes(d.mask), part: bytes(d.part),
   };
+  for (const [k, h] of Object.entries(HIDE)) bytes(h).forEach((v, t) => { decoded.meshes[k].mask[t] |= v; });
+  for (const [k, d] of Object.entries(OUTFIT)) {
+    const idx = new Uint16Array(bytes(d.idx).buffer), none = new Uint8Array(idx.length / 3);
+    decoded.meshes[k] = { n: d.n, pos: new Int16Array(bytes(d.pos).buffer), nor: new Int8Array(bytes(d.nor).buffer), uv: new Uint16Array(bytes(d.uv).buffer), ji: bytes(d.ji), jw: bytes(d.jw), idx, mask: none, part: none, material: cloth(k) };
+  }
   return decoded;
 }
 /** À attendre une fois avant createCharacter. */
@@ -100,6 +116,7 @@ export function createCharacter(rig, { colors: over = {}, worn = {}, split = fal
     base.setAttribute('position', new THREE.BufferAttribute(P, 3));
     base.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); base.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
     base.setIndex(new THREE.BufferAttribute(d.idx, 1)); 
+    if (d.uv) base.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2, true));
     if (d.nor.length) {
       // Normales fournies : étirées à l'inverse du corps.
       const N = new Float32Array(d.n * 3);
@@ -116,7 +133,7 @@ export function createCharacter(rig, { colors: over = {}, worn = {}, split = fal
       if (!c || !d.part.some((p, t) => p === part && (zone === null || d.mask[t] === zone))) return;
       const under = Object.keys(GARMENTS).filter((_, i) => zone & (1 << i));
       const g = new THREE.BufferGeometry(); for (const a in base.attributes) g.setAttribute(a, base.attributes[a]);
-      const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ color: colors[c], roughness: name === 'corps' ? 0.6 : 0.85, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }));
+      const m = new THREE.SkinnedMesh(g, d.material ?? new THREE.MeshStandardMaterial({ color: colors[c], roughness: name === 'corps' ? 0.6 : 0.85, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }));
       m.name = name + (part ? '_galon' : '') + (under.length ? '_sous_' + under.join('_') : '');
       if (split) m.userData = { piece: garment ?? 'corps', cacheSous: under };
       m.frustumCulled = false; m.castShadow = true; m.receiveShadow = name !== 'corps'; // l'ombre portée marquerait durement le visage
@@ -137,5 +154,5 @@ export function createCharacter(rig, { colors: over = {}, worn = {}, split = fal
     return state;
   };
   wear();
-  return { group, state, wear, dispose() { group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
+  return { group, state, wear, dispose() { group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (!o.material.map) o.material.dispose(); } }); } };
 }

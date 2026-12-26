@@ -13,8 +13,10 @@ et 53 points d'attache pour la tenue et les armes.
 1. **Morphologie** : partir d'un gabarit ou de ses propres valeurs (voir `MORPHS` et `MORPH_PRESETS` dans `rig.js`).
    Les animations sont recalculées pour chaque corps : les pieds restent au sol, les mains se rejoignent.
 2. **Corps et tenue** : `createCharacter` donne un corps d'une seule peau et une tenue noire dont chaque pièce est pesée
-   sur les mêmes os. `wear({ veste: false })` retire une pièce ; la peau cachée par un vêtement porté n'est pas dessinée.
-   Les couleurs se changent par `colors` (voir `COLORS` dans `body.js`), les formes dans `build-body.mjs`, puis `npm run build`.
+   sur les mêmes os. La veste et le pantalon viennent de l'artefact « Tenue ninja en 3D » (`tenue/source`). `wear({ veste: false })` retire une pièce ; la peau cachée par un vêtement porté n'est pas dessinée.
+   Les couleurs se changent par `colors` (voir `COLORS` dans `body.js`), les formes du corps dans `build-body.mjs`,
+   l'ajustement de la tenue dans `outfit-fit.mjs`, puis `npm run build` et `npm run export`. La veste et le pantalon ont
+   leurs textures (`tenue/*.jpg`) : une couleur donnée les remplace par un tissu uni.
 3. **Tenue et armes** : accrocher des objets aux points d'attache. `kit.js` est un exemple complet.
    Un vêtement qui se déforme (manche, pantalon) se pèse sur les os, comme le corps ; un pan libre utilise `Ribbon`.
 
@@ -25,7 +27,7 @@ import { bakeAll } from './clips.js';
 
 await loadBody();
 const rig = createRig({ height: 1.6, head: 1.25, shoulders: 0.9 });
-const perso = createCharacter(rig, { colors: { ceinture: '#2a5db0' } });
+const perso = createCharacter(rig, { colors: { bandes: '#2a5db0' } });
 scene.add(rig.root, perso.group);
 perso.wear({ veste: false });                         // veste, pantalon, sandales, accessoires
 rig.attach('socketBack', monSabre);                  // point d'attache
@@ -42,8 +44,10 @@ const clips = bakeAll(rig);                          // THREE.AnimationClip[]
 | `hands.js` | poses de main, signes, expressions |
 | `clips.js` | animations et repères de jeu |
 | `body.js` | corps et vêtements : morphologie, couleurs, pièces portées |
-| `kit.js` | accessoires rigides (bandeau, sacoche, étui, sabre) et rubans |
-| `build-body.mjs` | sculpte le corps et la tenue, écrit `body-data.js` (généré) |
+| `kit.js` | accessoires rigides (bandeau, sacoche, sabre) et rubans |
+| `build-body.mjs` | sculpte le corps, les bandes et les sandales, écrit `body-data.js` (généré) |
+| `fit-outfit.mjs`, `outfit-fit.mjs` | ajuste la veste et le pantalon au corps, écrit `outfit-data.js` (généré) ; réglages |
+| `tenue/` | textures de la tenue et modèles d'origine |
 | `parts.js` | petits volumes (visage) et affichage des os |
 | `viewer.js`, `index.html` | visionneuse |
 | `export.mjs` | export GLB : `node export.mjs Kunoichi kunoichi.glb` |
@@ -70,7 +74,8 @@ les masquer quand l'une de ces pièces est portée, les montrer sinon (`extras.c
 
 ## Limites connues
 
-- Vêtements déformés par les os, sans simulation de tissu. Sur les gabarits très larges, la ceinture s'enfonce un peu dans la veste quand le corps se plie.
+- Vêtements déformés par les os, sans simulation de tissu. De près, de petits plis cassés restent visibles aux aisselles et aux hanches dans les poses extrêmes.
+  Dans le GLB, le tissu n'a pas d'envers : rendre les matières `veste` et `pantalon` visibles des deux côtés si le moteur montre un jour à l'emmanchure.
 - Le ruban du bandeau contourne la tête et le buste de façon approchée et peut les traverser.
 - Animations composées par pose clés, pas capturées : une bonne base, à affiner par un animateur.
 - Pas de détection de collision entre membres : des doigts peuvent se traverser légèrement dans les signes.

@@ -6,6 +6,7 @@ import { createCharacter, loadBody, GARMENTS } from './body.js';
 import { CLIPS, bakeAll } from './clips.js';
 import { applyFace, applyFingers } from './solver.js';
 import { HAND, FACES, FACE_LABELS, fingers } from './hands.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { dress, createKunai } from './kit.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +24,7 @@ camera.position.set(1.9, 1.5, 4.6);
 const orbit = new OrbitControls(camera, canvas);
 orbit.enableDamping = true; orbit.minDistance = 0.35; orbit.maxDistance = 9; orbit.target.set(0, 0.92, 0);
 scene.add(new THREE.HemisphereLight('#fff6ee', '#8a5a6a', 1.7));
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35; }
 const sun = new THREE.DirectionalLight('#ffffff', 2.4);
 sun.position.set(2.5, 5, 3.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.01;
 Object.assign(sun.shadow.camera, { left: -2.2, right: 2.2, top: 2.8, bottom: -1.5 });
@@ -72,6 +74,7 @@ function applyShow() {
   body.group.traverse((o) => { if (o.isMesh) { o.material.transparent = s.bones; o.material.opacity = s.bones ? 0.45 : 1; o.material.needsUpdate = true; } });
   boneView.visible = s.bones; markers.forEach((m) => { m.visible = s.sockets; });
   const extra = s.kit && state.worn.accessoires;
+  const jacket = s.kit && state.worn.veste; kit.sit(jacket);
   kit.objects.forEach((o) => { o.visible = extra; }); kit.ribbons.forEach((r) => { r.mesh.visible = extra; });
 }
 function start(name, fade = 0.18, at = 0) {
@@ -174,7 +177,7 @@ $('t-outfit').append(head('Tenue noire'), chips(btn('Tout afficher', () => wearA
     if (!state.show.kit) { state.show.kit = true; for (const o in GARMENTS) state.worn[o] = o === g; } else state.worn[g] = !state.worn[g];
     if (!Object.values(state.worn).some(Boolean)) state.show.kit = false;
     applyShow(); refresh();
-  }))), Object.assign(document.createElement('p'), { textContent: 'Sous la tenue, le corps complet porte un sous-vêtement gris. Chaque vêtement est lié aux mêmes os que la peau.' }));
+  }))), Object.assign(document.createElement('p'), { textContent: 'Sous la tenue, le corps complet porte un sous-vêtement noir. Chaque vêtement est lié aux mêmes os que la peau.' }));
 function refresh() {
   for (const [k, b] of Object.entries(wearBtns)) b.setAttribute('aria-pressed', state.show.kit && state.worn[k]);
   for (const [k, b] of Object.entries(tabBtns)) { b.setAttribute('aria-selected', k === state.tab); $('t-' + k).hidden = k !== state.tab; }
@@ -233,7 +236,8 @@ function frame() {
   if (state.face) applyFace(rig, state.face);
   rig.root.updateMatrixWorld(true);
   wind.set(0, 0, state.pose ? 0 : -(c.speed ?? 0) * 6);
-  const solids = [['head', 0.085, 0.105 * rig.morph.head], ['neck', 0.03, 0.085 * Math.sqrt(rig.morph.bulk)], ['upperChest', 0.05, 0.150 * Math.sqrt(rig.morph.bulk)], ['chest', 0, 0.135 * Math.sqrt(rig.morph.bulk)]].map(([n, up, r]) => ({ p: rig.bones[n].localToWorld(new THREE.Vector3(0, up * rig.scale, 0)), r: r * rig.scale }));
+  const thick = state.show.kit && state.worn.veste ? 0.045 : 0;
+  const solids = [['head', 0.085, 0.105 * rig.morph.head], ['neck', 0.03, thick + 0.085 * Math.sqrt(rig.morph.bulk)], ['upperChest', 0.05, thick + 0.150 * Math.sqrt(rig.morph.bulk)], ['chest', 0, thick + 0.135 * Math.sqrt(rig.morph.bulk)]].map(([n, up, r]) => ({ p: rig.bones[n].localToWorld(new THREE.Vector3(0, up * rig.scale, 0)), r: r * rig.scale }));
   for (const r of kit.ribbons) r.update(dt, wind, solids);
   ring.visible = state.tab === 'joints';
   if (ring.visible) { rig.bones[state.joint].getWorldPosition(ring.position); ring.scale.setScalar((/Thumb|Index|Middle|Ring|Little|Toe\d|Eye|Lid|Brow/.test(state.joint) ? 0.012 : 0.05) * rig.scale); }

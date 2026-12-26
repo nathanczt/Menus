@@ -65,16 +65,16 @@ export function dress(rig, { cloth = '#b3261e', dark = '#17181d' } = {}) {
     const a = new THREE.Object3D(); a.position.set(x * 0.012 * u, 0, -0.104 * u); head.add(a);
     ribbons.push(new Ribbon(a, { length: (0.32 + x * 0.04) * S, width: 0.03 * u, color: cloth }));
   }
-  // Sacoche, étui, sabre dans le dos
+  // Sacoche, sabre dans le dos
   const pouch = mesh(new THREE.BoxGeometry(0.12 * S, 0.075 * S, 0.045 * S), mat(dark), [0.03 * S, 0, 0]); put('socketLowerBack', pouch);
-  const hol = new THREE.Group(); hol.add(mesh(new THREE.BoxGeometry(0.022 * S, 0.11 * S, 0.075 * S), mat(dark)));
-  const strap = mesh(new THREE.CylinderGeometry(0.074 * S * m.bulk, 0.071 * S * m.bulk, 0.028 * S, 24, 1, true), mat(cloth), [-0.085 * S * m.bulk, 0, 0.003 * S]); strap.scale.z = 1.07;
-  hol.add(strap); put('rightSocketThigh', hol).children[1].position.x *= -1;
-  head.name = 'Bandeau'; pouch.name = 'Sacoche'; hol.name = 'Etui';
+  head.name = 'Bandeau'; pouch.name = 'Sacoche';
   const sword = new THREE.Group(); sword.name = 'Sabre';
   sword.add(mesh(new THREE.CapsuleGeometry(0.014 * S, 0.62 * S, 4, 12), mat(dark), [0, -0.08 * S, 0]),
     mesh(new THREE.CylinderGeometry(0.03 * S, 0.03 * S, 0.008 * S, 20), mat('#c3cad6', { metalness: 0.25, roughness: 0.4 }), [0, 0.245 * S, 0]),
     mesh(new THREE.CylinderGeometry(0.012 * S, 0.012 * S, 0.2 * S, 12), mat(cloth), [0, 0.35 * S, 0]));
   sword.rotation.z = 0.65; put('socketBack', sword);
-  return { objects, ribbons, remove() { for (const o of objects) o.removeFromParent(); for (const r of ribbons) r.mesh.removeFromParent(); } };
+  /** Avec la veste, plus épaisse, ce qui se porte dans le dos recule. */
+  const sit = (jacket) => { sword.position.z = jacket ? -0.050 * S * m.bulk : 0; pouch.position.z = jacket ? -0.040 * S * m.bulk : 0; };
+  sit(true);
+  return { objects, ribbons, sit, remove() { for (const o of objects) o.removeFromParent(); for (const r of ribbons) r.mesh.removeFromParent(); } };
 }
