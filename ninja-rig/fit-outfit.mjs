@@ -36,6 +36,15 @@ for (const [name, { file, fit, triangles }] of Object.entries(PIECES)) {
   for (let i = 0; i < n; i++) piece.push(boxes.get(root(i)).fit);
   const member = Array.from({ length: n }, (_, i) => piece[i].seed?.(src(i)) ?? 0), zone = new Array(n).fill(0);
 
+  // Jambes : sous l'entrejambe, chaque morceau de tissu d'un seul tenant appartient à une jambe.
+  const legs = (i) => piece[i].legs && P0[i * 3 + 1] < piece[i].legs;
+  if (piece.some((f) => f.legs)) {
+    const up = same.slice(), root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; }, sum = new Map();
+    for (let t = 0; t < M.I.length; t += 3) { const v = [M.I[t], M.I[t + 1], M.I[t + 2]]; if (v.every(legs)) { const a = root(v[0]); up[root(v[1])] = a; up[root(v[2])] = root(a); } }
+    for (let i = 0; i < n; i++) if (legs(i)) sum.set(root(i), (sum.get(root(i)) ?? 0) + P0[i * 3]);
+    for (let i = 0; i < n; i++) if (legs(i)) member[i] = Math.sign(sum.get(root(i)));
+  }
+
   // Sépare les soudures manche / flanc, puis referme chaque trou, anneau par anneau, jusqu'à sa ligne médiane.
   let T = []; const cutAt = new Set();
   for (let t = 0; t < M.I.length; t += 3) {
@@ -88,11 +97,11 @@ for (const [name, { file, fit, triangles }] of Object.entries(PIECES)) {
   if (joint) { for (const q of cutAt) zone[q] = 1; for (let i = 0; i < total; i++) zone[i] = Math.max(zone[i], zone[same[i]]); for (let k = 0; k < 40; k++) smooth(member, 1, () => 1); for (let k = 0; k < 6; k++) smooth(zone, 1, () => 0.7); }
 
   // Mise en pose, puis lissage de la jonction.
-  const Q = new Float32Array(total * 3), NQ = new Float32Array(total * 3), share = (i) => Math.min(1, Math.max(0, (member[i] - 0.02) / 0.96));
+  const Q = new Float32Array(total * 3), NQ = new Float32Array(total * 3), share = (i) => !joint ? member[i] : Math.min(1, Math.max(0, (member[i] - 0.02) / 0.96));
   const own = (i) => (joint && piece[i].seed ? Math.min(1, 1.5 * zone[i] + 4 * share(i) * (1 - share(i))) : 0);
   for (let i = 0; i < total; i++) {
-    const p = src(i), { warp, gap } = piece[i], w = share(i), q = warp(p, w), e = 0.002;
-    Q.set(gap ? outside(q, gap) : q, i * 3); if (i >= n) continue;
+    const p = src(i), { warp, gap, far } = piece[i], w = share(i), q = warp(p, w), e = 0.002;
+    const k = piece[i].push?.(p) ?? 1; Q.set(gap && k ? outside(q, gap, far).map((c, j) => q[j] + (c - q[j]) * k) : q, i * 3); if (i >= n) continue;
     // Normale : transformée par l'inverse transposée de la déformation locale.
     const J = [0, 1, 2].map((a) => { const b = [...p]; b[a] += e; return warp(b, w).map((c, k) => (c - q[k]) / e); });
     NQ.set(new THREE.Vector3().fromArray(M.N, i * 3).applyMatrix3(new THREE.Matrix3().set(...J[0], ...J[1], ...J[2]).invert()).normalize().toArray(), i * 3);
@@ -134,7 +143,8 @@ for (const body of ['corps', 'sous', 'bandes']) {
     const cov = new Uint8Array(d.n);
     for (let i = 0; i < d.n; i++) {
       ray.direction.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); ray.origin.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).addScaledVector(ray.direction, -0.025);
-      const h = bvhs[name].raycastFirst(ray, THREE.DoubleSide); cov[i] = h && h.distance < 0.13 && P[i * 3 + 1] < 1.41 ? 1 : 0; // le cou reste : on le voit dans l'ouverture du col
+      const h = bvhs[name].raycastFirst(ray, THREE.DoubleSide); const y = P[i * 3 + 1];
+      cov[i] = (h && h.distance < 0.13 && y < 1.41) || (name === 'pantalon' && y > 0.44 && y < 0.93 && Math.abs(P[i * 3]) < 0.22) ? 1 : 0; // cuisses et bassin : toujours couverts ; // le cou reste : on le voit dans l'ouverture du col
     }
     // recule de 2,5 cm depuis tout point découvert
     const bare = []; for (let i = 0; i < d.n; i++) if (!cov[i]) bare.push(i);

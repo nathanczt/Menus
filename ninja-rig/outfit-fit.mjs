@@ -10,9 +10,9 @@ const top4 = (w) => { const t = Object.entries(w).sort((a, b) => b[1] - a[1]).sl
 const soft = (points) => { const w = {}; for (const p of points) for (const [n, v] of weights(...p)) w[n] = (w[n] ?? 0) + v; return top4(w); };
 const mirrored = (f) => (p) => { const s = p[0] < 0 ? -1 : 1, q = f([p[0] * s, p[1], p[2]]); return [q[0] * s, q[1], q[2]]; };
 
-/** Écarte du corps ce qui le touche ou y entre, en gardant l'ordre des couches : [-3 cm, +3 cm] devient [gap, 3 cm]. */
-export const outside = (q, gap) => {
-  const d = bodyD(...q), far = 0.03; if (d >= far) return q;
+/** Écarte du corps ce qui le touche ou y entre, en gardant l'ordre des couches : [-far, +far] devient [gap, far]. */
+export const outside = (q, gap, far = 0.03) => {
+  const d = bodyD(...q); if (d >= far) return q;
   const e = 0.002, g = [0, 1, 2].map((j) => { const a = [...q], b = [...q]; a[j] += e; b[j] -= e; return bodyD(...a) - bodyD(...b); }), l = Math.hypot(...g) || 1;
   const to = gap + (Math.max(d, -far) + far) / (2 * far) * (far - gap);
   return q.map((v, j) => v + (g[j] / l) * (to - d));
@@ -53,20 +53,36 @@ function jacket({ min, max }) {
 }
 
 // ---- Pantalon : jambes ramenées à la verticale des hanches ----
-const centre = curve([[0.28, 0.142], [0.46, 0.120], [0.66, 0.108], [0.75, 0.101]]), height = curve([[0.28, 0.262], [0.60, 0.61], [0.70, 0.735], [0.80, 0.815], [1.05, 1.043]]);
-const width = curve([[0.3, 0.74], [0.60, 0.80], [0.85, 0.89], [1.05, 0.90]]);
-const trousers = mirrored(([x, y, z]) => {
-  const k = width(y), leg = ss(0.76, 0.64, y), cx = centre(y) * k, pull = Math.min(1, x / 0.03) * (1 - leg) + leg; // la couture du milieu reste au milieu
-  return [x * k + (R.leftUpperLeg[0] - cx) * leg * pull, height(y), z * (k + 0.09 * ss(0.65, 0.9, y))];
-});
-const trousersW = ([x, y, z]) => { const g = 0.03 * ss(0.72, 0.60, y); return soft([-1, 0, 1].map((k) => [x, y + k * g, z * 0.6])); };
+// `m` : jambe à laquelle tient le tissu (1 gauche, -1 droite, 0 bassin). Elle vient du modèle, pas de la position :
+// les deux cuisses se touchent, et l'intérieur de l'une ne doit jamais suivre l'autre.
+const CROTCH = 0.655; // entrejambe du modèle d'origine
+const centre = curve([[0.28, 0.142], [0.46, 0.120], [0.66, 0.108], [0.75, 0.101]]);
+const height = curve([[0.28, 0.272], [0.39, 0.400], [0.44, 0.522], [0.58, 0.675], [CROTCH, 0.760], [0.75, 0.830], [0.85, 0.900], [0.96, 0.968], [1.05, 1.043]]);
+const width = curve([[0.3, 0.72], [0.60, 0.76], [0.85, 0.89], [1.05, 0.90]]);
+/** Bord intérieur de la jambe : dans le modèle, puis sur notre corps (1 cm devant l'intérieur de la cuisse). */
+const innerFrom = curve([[0.34, 0.062], [0.37, 0.060], [0.40, 0.040], [0.43, 0.018], [0.47, 0.004], [CROTCH, 0]]);
+const innerTo = curve([[0.32, 0.034], [0.42, 0.033], [0.50, 0.030], [0.60, 0.023], [0.68, 0.014], [0.76, 0.004]]);
+const trousers = ([x, y, z], m = 0) => {
+  const s = m || (x < 0 ? -1 : 1), X = x * s, Y = height(y), k = width(y), c = centre(y), low = ss(0.70, 0.62, y), leg = ss(0.80, 0.64, y);
+  const inner = X < c ? k + ((R.leftUpperLeg[0] - innerTo(Y)) / (c - innerFrom(y)) - k) * low : k;
+  const pull = Math.min(1, Math.max(0, X) / 0.03), hold = m ? 1 : pull + (1 - pull) * ss(0.675, 0.640, y); // la couture du milieu reste au milieu
+  const free = X * k, set = R.leftUpperLeg[0] + (X - c) * inner;
+  return [s * (free + (set - free) * leg * hold), Y, z * (k + 0.09 * ss(0.65, 0.9, y))];
+};
+const trousersW = ([x, y, z], [, y0], m = 0) => {
+  const s = m || (x < 0 ? -1 : 1), low = m ? 1 : ss(0.72, 0.64, y0), X = Math.max(x * s, 0.013 * low), g = 0.03 * ss(0.80, 0.70, y);
+  const seat = 0.55 * ss(0.57, CROTCH, y0) * ss(0.07, 0, X); // le fond du pantalon tient aussi au bassin
+  return mix(soft([-1, 0, 1].map((k) => [s * X, y + k * g, z * 0.6])), [['hips', 1]], seat);
+};
 // Sous les bandages de la cuisse droite, le tissu est serré : il ne doit jamais passer par-dessus.
-const tight = ([x, y, z]) => { const k = x < 0 ? 1 - 0.16 * ss(0.425, 0.45, y) * ss(0.665, 0.64, y) : 1, c = -centre(y); return trousers([c + (x - c) * k, y, z * k]); };
+const tight = ([x, y, z], m) => { const k = x < 0 && m !== 1 ? 1 - 0.16 * ss(0.425, 0.45, y) * ss(0.665, 0.64, y) : 1, c = -centre(y); return trousers([c + (x - c) * k, y, z * k], m); };
 function pants({ min, max }) {
-  if (max[1] - min[1] > 0.6 && min[0] < -0.2) return { gap: 0.004, warp: tight, weights: trousersW };
-  if (min[0] < -0.255 && max[1] < 0.7) return { gap: 0.006, warp: trousers, weights: () => [['rightUpperLeg', 1]] }; // étui rigide
+  const far = 0.012, m = max[1] < 0.67 ? (min[0] + max[0] > 0 ? 1 : -1) : 0, on = { far, warp: (p) => trousers(p, m), weights: (q, p) => trousersW(q, p, m) };
+  if (max[1] - min[1] > 0.6 && min[0] < -0.2) return { legs: 0.63, far, gap: 0.004, push: ([x, y]) => (x < 0 ? 1 - ss(0.415, 0.44, y) * ss(0.69, 0.665, y) : 1), warp: tight, weights: trousersW };
+  if (min[0] < -0.255 && max[1] < 0.7) return { ...on, gap: 0.006, weights: () => [['rightUpperLeg', 1]] }; // étui rigide
   if (min[1] > 0.96) return { gap: 0.006, warp: trousers, weights: () => [['hips', 1]] }; // ceinture, passants, plaque
-  return { gap: max[0] < 0 && min[1] > 0.43 && max[1] < 0.66 ? 0.012 : 0.006, warp: trousers, weights: trousersW }; // bandages et sangle : par-dessus le tissu
+  if (max[0] < 0 && min[1] > 0.43 && max[1] < 0.66) return on; // bandages et sangle : couches fines, déjà au large du corps
+  return { ...on, gap: 0.006 };
 }
 
 export const PIECES = {
