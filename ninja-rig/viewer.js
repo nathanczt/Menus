@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createRig, MORPHS, MORPH_PRESETS, fullMorph, jointOf } from './rig.js';
-import { createMannequin, createBoneView } from './mannequin.js';
+import { createBoneView } from './parts.js';
+import { createCharacter, loadBody, GARMENTS } from './body.js';
 import { CLIPS, bakeAll } from './clips.js';
 import { applyFace, applyFingers } from './solver.js';
 import { HAND, FACES, FACE_LABELS, fingers } from './hands.js';
@@ -10,7 +11,7 @@ import { dress, createKunai } from './kit.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (n, d = 2) => n.toFixed(d).replace('.', ',');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { clip: 'Garde', morph: fullMorph(), show: { body: true, bones: false, sockets: false, kit: true }, speed: 1, face: null, joint: 'leftIndexProximal', side: 'left', pose: null, tab: 'moves' };
+const state = { clip: 'Garde', morph: fullMorph(), show: { body: true, bones: false, sockets: false, kit: true }, speed: 1, face: null, joint: 'leftIndexProximal', side: 'left', pose: null, tab: 'moves', worn: Object.fromEntries(Object.keys(GARMENTS).map((g) => [g, true])) };
 
 // ---- Scène ----
 const canvas = $('view');
@@ -37,15 +38,15 @@ let rig, body, boneView, kit, markers, kunai, orb, mixer, actions, current;
 function build() {
   const time = current ? current.time / current.getClip().duration : 0;
   if (rig) {
-    mixer.stopAllAction(); kit.remove(); scene.remove(rig.root, body, boneView);
-    for (const m of [body, boneView]) { m.geometry.dispose(); m.material.dispose(); }
+    mixer.stopAllAction(); kit.remove(); scene.remove(rig.root, body.group, boneView);
+    body.dispose(); boneView.geometry.dispose(); boneView.material.dispose();
     for (const r of kit.ribbons) r.mesh.geometry.dispose();
     rig.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     rig.skeleton.dispose();
   }
   rig = createRig(state.morph);
-  body = createMannequin(rig); boneView = createBoneView(rig);
-  scene.add(rig.root, body, boneView);
+  body = createCharacter(rig, { worn: worn() }); boneView = createBoneView(rig);
+  scene.add(rig.root, body.group, boneView);
   kit = dress(rig); for (const r of kit.ribbons) scene.add(r.mesh);
   markers = Object.keys(rig.sockets).map((n) => {
     const s = (/(Thumb|Index|Middle|Ring|Little|Toe\d)Tip$/.test(n) ? 0.013 : 0.045) * rig.scale, m = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.45), new THREE.MeshBasicMaterial({ color: '#0aa5a0', depthTest: false, transparent: true }));
@@ -64,11 +65,14 @@ function build() {
   if (state.pose) usePose(state.pose);
   applyShow();
 }
+const worn = () => Object.fromEntries(Object.keys(GARMENTS).map((g) => [g, state.show.kit && state.worn[g]]));
 function applyShow() {
   const s = state.show;
-  body.visible = s.body; body.material.transparent = s.bones; body.material.opacity = s.bones ? 0.45 : 1; body.material.needsUpdate = true;
+  body.group.visible = s.body; body.wear(worn());
+  body.group.traverse((o) => { if (o.isMesh) { o.material.transparent = s.bones; o.material.opacity = s.bones ? 0.45 : 1; o.material.needsUpdate = true; } });
   boneView.visible = s.bones; markers.forEach((m) => { m.visible = s.sockets; });
-  kit.objects.forEach((o) => { o.visible = s.kit; }); kit.ribbons.forEach((r) => { r.mesh.visible = s.kit; });
+  const extra = s.kit && state.worn.accessoires;
+  kit.objects.forEach((o) => { o.visible = extra; }); kit.ribbons.forEach((r) => { r.mesh.visible = extra; });
 }
 function start(name, fade = 0.18, at = 0) {
   const next = actions[name];
@@ -102,11 +106,11 @@ function slider(id, label, min, max, step, value, show, on) {
   i.oninput = () => { o.textContent = show(+i.value); on(+i.value); };
   return l;
 }
-const TABS = { moves: 'Mouvements', joints: 'Articulations', body: 'Morphologie', face: 'Visage' };
+const TABS = { moves: 'Mouvements', joints: 'Articulations', body: 'Morphologie', face: 'Visage', outfit: 'Tenue' };
 const SHOW = { body: 'Corps', bones: 'Os', kit: 'Tenue', sockets: 'Attaches' };
-const clipBtns = {}, tabBtns = {}, showBtns = {}, sideBtns = {}, faceBtns = {};
+const wearBtns = {}, clipBtns = {}, tabBtns = {}, showBtns = {}, sideBtns = {}, faceBtns = {};
 for (const [k, l] of Object.entries(TABS)) $('tabs').append(tabBtns[k] = btn(l, () => { state.tab = k; refresh(); }, { role: 'tab', 'aria-controls': 't-' + k }));
-for (const [k, l] of Object.entries(SHOW)) $('show').append(showBtns[k] = btn(l, () => { state.show[k] = !state.show[k]; applyShow(); refresh(); }));
+for (const [k, l] of Object.entries(SHOW)) $('show').append(showBtns[k] = btn(l, () => { state.show[k] = !state.show[k]; if (k === 'kit' && state.show.kit && !Object.values(state.worn).some(Boolean)) for (const g in GARMENTS) state.worn[g] = true; applyShow(); refresh(); }));
 for (const g of [...new Set(Object.values(CLIPS).map((c) => c.group))]) {
   $('t-moves').append(head(g === 'Signes' ? 'Signes de mains' : g), chips(...Object.entries(CLIPS).filter(([, c]) => c.group === g).map(([n, c]) =>
     clipBtns[n] = btn(c.label, () => { const cut = !!state.pose; if (cut) thaw(); setPlaying(true); start(n, cut ? 0 : 0.15); refresh(); }))));
@@ -163,7 +167,16 @@ function faceSliders() {
   $('fs').replaceChildren(head('Réglages'), ...[['Hauteur des sourcils', -1, 1.5], ['Sourcils froncés', -1, 1], ['Paupières fermées', -0.15, 1], ['Bouche ouverte', 0, 1], ['Coins de la bouche', -1, 1]].map(([l, a, b], i) =>
     slider('f-' + i, l, a, b, 0.01, f[i], (v) => fmt(v), (v) => { state.face ??= [...f]; state.face[i] = v; faceKey = null; refresh(); })));
 }
+// Une pièce cliquée alors que toute la tenue est masquée : on remet seulement celle-là.
+const wearAll = (on) => { state.show.kit = on; for (const g in GARMENTS) state.worn[g] = on; applyShow(); refresh(); };
+$('t-outfit').append(head('Tenue noire'), chips(btn('Tout afficher', () => wearAll(true)), btn('Tout masquer', () => wearAll(false))), head('Pièce par pièce'),
+  chips(...Object.entries(GARMENTS).map(([g, l]) => wearBtns[g] = btn(l, () => {
+    if (!state.show.kit) { state.show.kit = true; for (const o in GARMENTS) state.worn[o] = o === g; } else state.worn[g] = !state.worn[g];
+    if (!Object.values(state.worn).some(Boolean)) state.show.kit = false;
+    applyShow(); refresh();
+  }))), Object.assign(document.createElement('p'), { textContent: 'Sous la tenue, le corps complet porte un sous-vêtement gris. Chaque vêtement est lié aux mêmes os que la peau.' }));
 function refresh() {
+  for (const [k, b] of Object.entries(wearBtns)) b.setAttribute('aria-pressed', state.show.kit && state.worn[k]);
   for (const [k, b] of Object.entries(tabBtns)) { b.setAttribute('aria-selected', k === state.tab); $('t-' + k).hidden = k !== state.tab; }
   for (const [k, b] of Object.entries(showBtns)) b.setAttribute('aria-pressed', state.show[k]);
   for (const [k, b] of Object.entries(clipBtns)) b.setAttribute('aria-pressed', !state.pose && k === state.clip);
@@ -175,7 +188,9 @@ function refresh() {
 let playing = !calm;
 function setPlaying(p) { playing = p; $('toggle').textContent = p ? 'Pause' : 'Lecture'; }
 $('toggle').onclick = () => { if (state.pose) { thaw(); current = null; start(state.clip, 0); setPlaying(true); refresh(); } else setPlaying(!playing); };
-$('seek').oninput = (e) => { if (state.pose) { thaw(); current = null; start(state.clip, 0); refresh(); } setPlaying(false); current.time = e.target.value * current.getClip().duration * 0.9999; mixer.update(0); };
+/** Après un saut dans le temps, le ruban repart de zéro au lieu d'être projeté. */
+const settle = () => { for (const r of kit.ribbons) r.ready = false; };
+$('seek').oninput = (e) => { if (state.pose) { thaw(); current = null; start(state.clip, 0); refresh(); } setPlaying(false); current.time = e.target.value * current.getClip().duration * 0.9999; mixer.update(0); settle(); };
 $('speed').onclick = () => { state.speed = { 1: 0.5, 0.5: 0.25, 0.25: 1 }[state.speed]; $('speed').textContent = '×' + String(state.speed).replace('.', ','); };
 
 // Clic sans glisser : sélectionne l'articulation la plus proche à l'écran.
@@ -218,7 +233,8 @@ function frame() {
   if (state.face) applyFace(rig, state.face);
   rig.root.updateMatrixWorld(true);
   wind.set(0, 0, state.pose ? 0 : -(c.speed ?? 0) * 6);
-  for (const r of kit.ribbons) r.update(dt, wind);
+  const solids = [['head', 0.085, 0.105 * rig.morph.head], ['neck', 0.03, 0.085 * Math.sqrt(rig.morph.bulk)], ['upperChest', 0.05, 0.150 * Math.sqrt(rig.morph.bulk)], ['chest', 0, 0.135 * Math.sqrt(rig.morph.bulk)]].map(([n, up, r]) => ({ p: rig.bones[n].localToWorld(new THREE.Vector3(0, up * rig.scale, 0)), r: r * rig.scale }));
+  for (const r of kit.ribbons) r.update(dt, wind, solids);
   ring.visible = state.tab === 'joints';
   if (ring.visible) { rig.bones[state.joint].getWorldPosition(ring.position); ring.scale.setScalar((/Thumb|Index|Middle|Ring|Little|Toe\d|Eye|Lid|Brow/.test(state.joint) ? 0.012 : 0.05) * rig.scale); }
   orbit.update(); renderer.render(scene, camera);
@@ -233,7 +249,8 @@ function boot(d) {
   $('speed').textContent = '×' + String(state.speed).replace('.', ',');
   renderer.setAnimationLoop(frame);
 }
+await loadBody();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ state }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
-Object.assign(window, { ninja: { state, get rig() { return rig; }, camera, orbit, seek(n, t) { if (state.pose) thaw(); start(n, 0, t); mixer.update(0); rig.root.updateMatrixWorld(true); setPlaying(false); refresh(); } } });
+Object.assign(window, { ninja: { state, applyShow, refresh, get rig() { return rig; }, get body() { return body; }, camera, orbit, seek(n, t) { if (state.pose) thaw(); start(n, 0, t); mixer.update(0); settle(); rig.root.updateMatrixWorld(true); setPlaying(false); refresh(); } } });

@@ -1,29 +1,33 @@
 # Squelette ninja
 
-Base articulée pour les personnages d'un jeu de combat ninja : 93 os (doigts, orteils, mâchoire, yeux, paupières,
+Base articulée pour les personnages d'un jeu de combat ninja : 95 os (doigts, orteils, mâchoire, yeux, paupières,
 sourcils et bouche compris), limites articulaires, 17 mouvements, 12 signes de mains, morphologie réglable
 et 53 points d'attache pour la tenue et les armes.
 
 - **Voir et essayer** : `npm install && npm start`, puis http://localhost:8080 (three.js vient d'un CDN, il faut internet)
-- **Utiliser dans un moteur** : `ninja-rig.glb` (squelette + mannequin + animations)
+- **Utiliser dans un moteur** : `ninja-rig.glb` (squelette + corps + tenue + animations)
 - **Vérifier** : `npm test`
 
 ## Construire un personnage
 
 1. **Morphologie** : partir d'un gabarit ou de ses propres valeurs (voir `MORPHS` et `MORPH_PRESETS` dans `rig.js`).
    Les animations sont recalculées pour chaque corps : les pieds restent au sol, les mains se rejoignent.
-2. **Corps et visage** : remplacer `createMannequin` par son propre maillage, modelé sur la pose en T et pesé
-   sur les mêmes noms d'os. `Parts.weights()` montre comment répartir un sommet entre plusieurs os (lèvres).
+2. **Corps et tenue** : `createCharacter` donne un corps d'une seule peau et une tenue noire dont chaque pièce est pesée
+   sur les mêmes os. `wear({ veste: false })` retire une pièce ; la peau cachée par un vêtement porté n'est pas dessinée.
+   Les couleurs se changent par `colors` (voir `COLORS` dans `body.js`), les formes dans `build-body.mjs`, puis `npm run build`.
 3. **Tenue et armes** : accrocher des objets aux points d'attache. `kit.js` est un exemple complet.
    Un vêtement qui se déforme (manche, pantalon) se pèse sur les os, comme le corps ; un pan libre utilise `Ribbon`.
 
 ```js
 import { createRig } from './rig.js';
-import { createMannequin } from './mannequin.js';
+import { createCharacter, loadBody } from './body.js';
 import { bakeAll } from './clips.js';
 
+await loadBody();
 const rig = createRig({ height: 1.6, head: 1.25, shoulders: 0.9 });
-scene.add(rig.root, createMannequin(rig));
+const perso = createCharacter(rig, { colors: { ceinture: '#2a5db0' } });
+scene.add(rig.root, perso.group);
+perso.wear({ veste: false });                         // veste, pantalon, sandales, accessoires
 rig.attach('socketBack', monSabre);                  // point d'attache
 rig.setJoint('leftIndexProximal', 0, 0, -60);        // degrés, borné aux limites
 const clips = bakeAll(rig);                          // THREE.AnimationClip[]
@@ -37,7 +41,10 @@ const clips = bakeAll(rig);                          // THREE.AnimationClip[]
 | `solver.js` | cinématique inverse des bras et des jambes, doigts, visage |
 | `hands.js` | poses de main, signes, expressions |
 | `clips.js` | animations et repères de jeu |
-| `mannequin.js`, `kit.js` | corps et tenue d'exemple |
+| `body.js` | corps et vêtements : morphologie, couleurs, pièces portées |
+| `kit.js` | accessoires rigides (bandeau, sacoche, étui, sabre) et rubans |
+| `build-body.mjs` | sculpte le corps et la tenue, écrit `body-data.js` (généré) |
+| `parts.js` | petits volumes (visage) et affichage des os |
 | `viewer.js`, `index.html` | visionneuse |
 | `export.mjs` | export GLB : `node export.mjs Kunoichi kunoichi.glb` |
 
@@ -52,6 +59,9 @@ Dans le GLB, ils sont dans les `extras` du nœud `NinjaRig`.
 
 ## Importer le GLB
 
+Les maillages `corps_sous_…` et `sous_sous_…` sont les zones cachées par les pièces nommées ensuite :
+les masquer quand l'une de ces pièces est portée, les montrer sinon (`extras.cacheSous`). Les rubans simulés ne sont pas exportés.
+
 - **Godot, Blender** : import direct.
 - **Unity** : paquet glTFast, puis associer les os à l'Avatar Humanoid.
 - **Unreal** : importateur glTF intégré.
@@ -60,6 +70,8 @@ Dans le GLB, ils sont dans les `extras` du nœud `NinjaRig`.
 
 ## Limites connues
 
+- Vêtements déformés par les os, sans simulation de tissu. Sur les gabarits très larges, la ceinture s'enfonce un peu dans la veste quand le corps se plie.
+- Le ruban du bandeau contourne la tête et le buste de façon approchée et peut les traverser.
 - Animations composées par pose clés, pas capturées : une bonne base, à affiner par un animateur.
 - Pas de détection de collision entre membres : des doigts peuvent se traverser légèrement dans les signes.
 - Quand un poignet devrait dépasser sa limite, il s'arrête dessus et la main s'écarte un peu de l'orientation voulue

@@ -11,6 +11,14 @@ const g = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteO
 const rig = createRig(), errors = [];
 for (const n of [...Object.keys(rig.bones), ...Object.keys(SOCKETS)]) if (!g.scene.getObjectByName(n)) errors.push('absent : ' + n);
 for (const n of Object.keys(CLIPS)) if (!g.animations.some((a) => a.name === n)) errors.push('animation absente : ' + n);
+// Corps et tenue : chaque pièce présente, liée au squelette, sans poids ni sommet invalide.
+const skins = []; g.scene.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
+for (const n of ['corps', 'sous', 'veste', 'veste_galon', 'pantalon', 'bandes', 'sandales', 'brassards', 'ceinture', 'Visage']) if (!skins.some((m) => m.name.startsWith(n))) errors.push('maillage absent : ' + n);
+for (const n of ['Bandeau', 'Sacoche', 'Etui', 'Sabre']) if (!g.scene.getObjectByName(n)) errors.push('accessoire absent : ' + n);
+for (const m of skins) {
+  const { position: p, skinWeight: w } = m.geometry.attributes;
+  for (let i = 0; i < p.count; i++) if (![p.getX(i), p.getY(i), p.getZ(i)].every(Number.isFinite) || Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) > 0.02) { errors.push('sommet invalide : ' + m.name); break; }
+}
 // L'animation relue doit placer les os au même endroit que le solveur.
 const mixer = new THREE.AnimationMixer(g.scene);
 for (const n of ['CourseNinja', 'SaltoArriere', 'Signe_Tigre']) {
@@ -23,5 +31,5 @@ for (const n of ['CourseNinja', 'SaltoArriere', 'Signe_Tigre']) {
   }
   a.stop();
 }
-console.log(errors.length ? errors.join('\n') : `GLB OK : ${g.animations.length} animations, ${Object.keys(rig.bones).length} os, ${Object.keys(SOCKETS).length} attaches`);
+console.log(errors.length ? errors.join('\n') : `GLB OK : ${g.animations.length} animations, ${Object.keys(rig.bones).length} os, ${Object.keys(SOCKETS).length} attaches, ${skins.length} maillages`);
 process.exit(errors.length ? 1 : 0);

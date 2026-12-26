@@ -1,7 +1,7 @@
 // Pose = où vont les mains, les pieds et le buste ; l'IK en déduit les rotations d'os.
 // Utilisable à la cuisson des animations comme en jeu (pied sur une pente, main sur une cible).
 import * as THREE from 'three';
-import { jointOf, FINGERS, TOES, toeSegments } from './rig.js';
+import { jointOf, FINGERS, TOES, toeSegments, untwist } from './rig.js';
 import { FACES, fingers, HAND } from './hands.js';
 
 const V = (a) => new THREE.Vector3(...a);
@@ -108,6 +108,7 @@ export function solve(rig, v) {
     const Z = k.side.clone().negate(); Z.addScaledVector(X, -Z.dot(X)).normalize();
     const qU = basis(X, new THREE.Vector3().crossVectors(Z, X), Z);
     set('UpperArm', parentQ.invert().multiply(qU));
+    untwist(B, side + 'UpperArm');
     const flex = Math.min(k.bend, D(152)), qF = qU.clone().multiply(new THREE.Quaternion().setFromAxisAngle(AY, -flex));
     // Pronation dans l'avant-bras, le reste dans le poignet.
     const hl = qF.clone().invert().multiply(hq);
@@ -116,7 +117,7 @@ export function solve(rig, v) {
     tw = clamp(tw, D(-115), D(115));
     const qT = new THREE.Quaternion().setFromAxisAngle(AX, tw);
     set('LowerArm', new THREE.Quaternion().setFromAxisAngle(AY, -flex).multiply(qT));
-    set('LowerArmTwist', new THREE.Quaternion().setFromAxisAngle(AX, -tw * 0.7));
+    untwist(B, side + 'LowerArm');
     const w = new THREE.Euler().setFromQuaternion(qT.invert().multiply(hl), 'YZX'), j = jointOf('leftHand');
     const c = (a, [lo, hi]) => clamp(a, D(lo), D(hi));
     const wc = new THREE.Euler(c(w.x, j.x), c(w.y, j.y), c(w.z, j.z), 'YZX');

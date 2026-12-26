@@ -124,6 +124,7 @@ export function layout(morph) {
   const leg = 0.09 * m.hips, fs = m.feet;
   add('leftShoulder', 'upperChest', [0.025, y.clav, 0.005], [sh, armY, -0.01]);
   add('leftUpperArm', 'leftShoulder', [sh, armY, -0.01], [sh + ua, armY, -0.01]);
+  add('leftUpperArmTwist', 'leftUpperArm', [sh + ua * 0.02, armY, -0.01], [sh + ua * 0.5, armY, -0.01]);
   add('leftLowerArm', 'leftUpperArm', [sh + ua, armY, -0.01], [wr, armY, -0.01]);
   add('leftLowerArmTwist', 'leftLowerArm', [sh + ua + la * 0.02, armY, -0.01], [sh + ua + la * 0.5, armY, -0.01]);
   const W = (x, yy, z) => [wr + x * hs, armY + yy * hs, -0.01 + z * hs];
@@ -155,9 +156,9 @@ export function layout(morph) {
     });
   }
 
-  add('leftEye', 'head', H(0.034, 0.078, 0.070), H(0.034, 0.078, 0.095));
-  add('leftUpperLid', 'head', H(0.034, 0.078, 0.070), H(0.034, 0.098, 0.090));
-  add('leftLowerLid', 'head', H(0.034, 0.078, 0.070), H(0.034, 0.058, 0.090));
+  add('leftEye', 'head', H(0.034, 0.078, 0.0655), H(0.034, 0.078, 0.0905));
+  add('leftUpperLid', 'head', H(0.034, 0.078, 0.0655), H(0.034, 0.098, 0.090));
+  add('leftLowerLid', 'head', H(0.034, 0.078, 0.0655), H(0.034, 0.058, 0.090));
   add('leftBrow', 'head', H(0.034, 0.107, 0.092), H(0.056, 0.110, 0.082));
   add('leftMouthCorner', 'head', H(0.020, 0.022, 0.090), H(0.030, 0.022, 0.086));
 
@@ -204,6 +205,14 @@ for (const [t, fr] of Object.entries(TOES))
   SOCKETS[`leftSocket${t}Tip`] = { bone: `left${t}Distal`, tip: true, use: `bout de l'orteil (${fr.toLowerCase()})` };
 for (const [n, s] of Object.entries(SOCKETS)) if (n.startsWith('left'))
   SOCKETS['right' + n.slice(4)] = { ...s, bone: s.bone.replace('left', 'right'), ...(s.p && { p: [-s.p[0], s.p[1], s.p[2]] }) };
+
+/** L'os `…Twist` reprend 70 % de la torsion du bras, pour que la peau tourne en douceur au lieu de se pincer. */
+export function untwist(bones, name) {
+  const q = bones[name].quaternion;
+  let a = 2 * Math.atan2(q.x, q.w);
+  if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI;
+  bones[name + 'Twist'].quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -a * 0.7);
+}
 
 /** Construit la hiérarchie d'os. Ajoute `rig.root` à la scène. */
 export function createRig(morph) {
@@ -253,6 +262,7 @@ export function createRig(morph) {
     setJoint(name, x, y, z) {
       const j = jointOf(name), c = (v, [a, b]) => THREE.MathUtils.degToRad(Math.min(b, Math.max(a, v)));
       bones[name].rotation.set(c(x, j.x), c(y, j.y), c(z, j.z), j.order);
+      if (/(Upper|Lower)Arm$/.test(name)) untwist(bones, name);
     },
     /** Retour à la pose en T. */
     reset() {
