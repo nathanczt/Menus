@@ -1,8 +1,8 @@
 # Squelette ninja
 
-Base articulée pour les personnages d'un jeu de combat ninja : 65 os (doigts, mâchoire, yeux, paupières,
+Base articulée pour les personnages d'un jeu de combat ninja : 93 os (doigts, orteils, mâchoire, yeux, paupières,
 sourcils et bouche compris), limites articulaires, 17 mouvements, 12 signes de mains, morphologie réglable
-et 25 points d'attache pour la tenue et les armes.
+et 53 points d'attache pour la tenue et les armes.
 
 - **Voir et essayer** : `npm install && npm start`, puis http://localhost:8080 (three.js vient d'un CDN, il faut internet)
 - **Utiliser dans un moteur** : `ninja-rig.glb` (squelette + mannequin + animations)

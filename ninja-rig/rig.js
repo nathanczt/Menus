@@ -64,11 +64,20 @@ export const JOINTS = {
   leftUpperLeg: J('Hanche', [-140, 50], [-60, 70], [-40, 90], 'YXZ'),
   leftLowerLeg: J('Genou', [0, 158], [0, 0], [0, 0]),
   leftFoot: J('Cheville', [-45, 65], [-35, 35], [-30, 30], 'YXZ'),
-  leftToes: J('Orteils', [-75, 40], [0, 0], [0, 0]),
+  leftToes: J('Avant du pied (tous les orteils)', [-75, 40], [0, 0], [0, 0]),
 };
 export const FINGERS = { Index: 'Index', Middle: 'Majeur', Ring: 'Annulaire', Little: 'Auriculaire' };
 for (const [en, fr] of Object.entries(FINGERS))
   for (const [seg, j] of Object.entries(finger(fr))) JOINTS[`left${en}${seg}`] = j;
+
+// Orteils, du gros au petit. Le gros a deux phalanges, les autres trois. `Toes` plie tout l'avant du pied.
+export const TOES = { Toe1: 'Gros orteil', Toe2: '2e orteil', Toe3: '3e orteil', Toe4: '4e orteil', Toe5: 'Petit orteil' };
+export const toeSegments = (t) => (t === 'Toe1' ? ['Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']);
+for (const [t, fr] of Object.entries(TOES)) {
+  JOINTS[`left${t}Proximal`] = J(`${fr} – base`, [-60, 40], [-12, 12], [0, 0], 'YXZ');
+  if (t !== 'Toe1') JOINTS[`left${t}Intermediate`] = J(`${fr} – milieu`, [0, 65], [0, 0], [0, 0]);
+  JOINTS[`left${t}Distal`] = J(`${fr} – bout`, [-10, t === 'Toe1' ? 70 : 60], [0, 0], [0, 0]);
+}
 
 /** Limites d'un os, droite comprise (miroir). null pour un os non animable à la main. */
 export function jointOf(name) {
@@ -133,6 +142,18 @@ export function layout(morph) {
   add('leftLowerLeg', 'leftUpperLeg', [leg, knee, 0], [leg, ankle, 0]);
   add('leftFoot', 'leftLowerLeg', [leg, ankle, 0], [leg, 0.022 * fs, 0.125 * fs]);
   add('leftToes', 'leftFoot', [leg, 0.022 * fs, 0.125 * fs], [leg, 0.018 * fs, 0.195 * fs]);
+  // [écart latéral, hauteur, départ, longueurs des phalanges] : le gros orteil est vers l'intérieur.
+  for (const [n, x, yy, z, l] of [
+    ['Toe1', -0.0265, 0.0145, 0.140, [0.030, 0.026]], ['Toe2', -0.0055, 0.0110, 0.142, [0.024, 0.016, 0.013]],
+    ['Toe3', 0.0090, 0.0105, 0.138, [0.022, 0.015, 0.012]], ['Toe4', 0.0225, 0.0100, 0.132, [0.020, 0.013, 0.011]],
+    ['Toe5', 0.0350, 0.0095, 0.124, [0.018, 0.011, 0.010]]]) {
+    let from = z, par = 'leftToes';
+    toeSegments(n).forEach((s, i) => {
+      const to = from + l[i];
+      add(`left${n}${s}`, par, [leg + x * fs, yy * fs, from * fs], [leg + x * fs, yy * fs, to * fs]);
+      par = `left${n}${s}`; from = to;
+    });
+  }
 
   add('leftEye', 'head', H(0.034, 0.078, 0.070), H(0.034, 0.078, 0.095));
   add('leftUpperLid', 'head', H(0.034, 0.078, 0.070), H(0.034, 0.098, 0.090));
@@ -152,7 +173,8 @@ export function layout(morph) {
 }
 
 // Points d'attache : où accrocher tenue, armes et effets. Décalage en mètres (corps de référence).
-// `k` : la dimension de morphologie qui agrandit ce décalage.
+// `k` : la dimension de morphologie qui agrandit ce décalage. `tip` : placé au bout de l'os.
+// N'importe quel os sert aussi d'attache : rig.attach('leftIndexProximal', bague).
 export const SOCKETS = {
   socketHeadTop:    { bone: 'head', p: [0, 0.21, 0], k: 'head', use: 'cheveux, chapeau' },
   socketForehead:   { bone: 'head', p: [0, 0.145, -0.003], k: 'head', use: 'bandeau frontal' },
@@ -167,13 +189,21 @@ export const SOCKETS = {
   leftSocketPalm:   { bone: 'leftHand', p: [0.055, -0.05, 0], k: 'hands', use: 'effet de paume' },
   leftSocketForearm:{ bone: 'leftLowerArm', p: [0.13, 0, 0], k: 'arms', use: 'protège-bras' },
   leftSocketShoulder:{ bone: 'leftUpperArm', p: [0.03, 0.05, 0], k: 'bulk', use: 'épaulière' },
+  leftSocketElbow:  { bone: 'leftLowerArm', p: [0, 0, -0.036], k: 'bulk', use: 'coudière' },
+  leftSocketWrist:  { bone: 'leftLowerArm', tip: true, use: 'bracelet, manchette' },
   leftSocketHip:    { bone: 'hips', p: [0.15, 0, 0], k: 'hips', use: 'fourreau' },
   leftSocketThigh:  { bone: 'leftUpperLeg', p: [0.085, -0.17, 0], k: 'bulk', use: 'étui' },
   leftSocketShin:   { bone: 'leftLowerLeg', p: [0, -0.18, 0.05], k: 'bulk', use: 'protège-tibia' },
   leftSocketSole:   { bone: 'leftFoot', p: [0, -0.08, 0.05], k: 'feet', use: 'poussière, chakra' },
+  leftSocketHeel:   { bone: 'leftFoot', p: [0, -0.05, -0.044], k: 'feet', use: 'talon : botte, coup de talon' },
+  leftSocketToeTip: { bone: 'leftToes', tip: true, use: 'bout du pied : coup de pied, pointe de botte' },
 };
+for (const [f, fr] of Object.entries({ Thumb: 'pouce', Index: 'index', Middle: 'majeur', Ring: 'annulaire', Little: 'auriculaire' }))
+  SOCKETS[`leftSocket${f}Tip`] = { bone: `left${f}Distal`, tip: true, use: `bout du doigt (${fr}) : griffe, fil de chakra` };
+for (const [t, fr] of Object.entries(TOES))
+  SOCKETS[`leftSocket${t}Tip`] = { bone: `left${t}Distal`, tip: true, use: `bout de l'orteil (${fr.toLowerCase()})` };
 for (const [n, s] of Object.entries(SOCKETS)) if (n.startsWith('left'))
-  SOCKETS['right' + n.slice(4)] = { ...s, bone: s.bone.replace('left', 'right'), p: [-s.p[0], s.p[1], s.p[2]] };
+  SOCKETS['right' + n.slice(4)] = { ...s, bone: s.bone.replace('left', 'right'), ...(s.p && { p: [-s.p[0], s.p[1], s.p[2]] }) };
 
 /** Construit la hiérarchie d'os. Ajoute `rig.root` à la scène. */
 export function createRig(morph) {
@@ -199,7 +229,8 @@ export function createRig(morph) {
   for (const [name, s] of Object.entries(SOCKETS)) {
     const o = new THREE.Object3D();
     o.name = name;
-    o.position.set(...s.p).multiplyScalar(L.scale * (L.morph[s.k] ?? 1));
+    if (s.tip) o.position.copy(tips[s.bone]).sub(rest[s.bone]);
+    else o.position.set(...s.p).multiplyScalar(L.scale * (L.morph[s.k] ?? 1));
     bones[s.bone].add(o);
     sockets[name] = o;
   }

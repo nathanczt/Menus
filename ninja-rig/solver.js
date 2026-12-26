@@ -1,7 +1,7 @@
 // Pose = où vont les mains, les pieds et le buste ; l'IK en déduit les rotations d'os.
 // Utilisable à la cuisson des animations comme en jeu (pied sur une pente, main sur une cible).
 import * as THREE from 'three';
-import { jointOf, FINGERS } from './rig.js';
+import { jointOf, FINGERS, TOES, toeSegments } from './rig.js';
 import { FACES, fingers, HAND } from './hands.js';
 
 const V = (a) => new THREE.Vector3(...a);
@@ -153,6 +153,8 @@ export function solve(rig, v) {
     // Les orteils restent à plat tant que le pied touche le sol.
     const ground = clamp(1 - y / 0.06, 0, 1);
     set('Toes', eul([-clamp(pitch, 0, 70) * ground, 0, 0]));
+    // En l'air, ils se replient un peu.
+    applyToes(rig, side, [16 * (1 - ground), 0]);
   });
   B.hips.quaternion.premultiply(body);
   applyFace(rig, take(5));
@@ -168,6 +170,14 @@ export function applyFingers(rig, side, a) {
     const [p, m, d, sp] = a.slice(4 + k * 4, 8 + k * 4);
     set(n + 'Proximal', 0, sp, -p); set(n + 'Intermediate', 0, 0, -m); set(n + 'Distal', 0, 0, -d);
   });
+}
+
+/** Orteils : pliure en degrés (négatif = relevés) et écart. Chaque phalange se règle aussi avec rig.setJoint. */
+export function applyToes(rig, side, [curl, spread]) {
+  Object.keys(TOES).forEach((t, k) => toeSegments(t).forEach((s) => {
+    const n = side + t + s, base = s === 'Proximal', c = base ? curl * 0.6 : Math.max(0, curl);
+    rig.setJoint(n, c, base ? (k - 1.5) * spread * (side === 'right' ? -1 : 1) : 0, 0);
+  }));
 }
 
 /** Visage : [hauteur sourcils, angle sourcils, paupières 0-1, mâchoire 0-1, coins de bouche]. */

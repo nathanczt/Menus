@@ -48,7 +48,7 @@ function build() {
   scene.add(rig.root, body, boneView);
   kit = dress(rig); for (const r of kit.ribbons) scene.add(r.mesh);
   markers = Object.keys(rig.sockets).map((n) => {
-    const s = 0.045 * rig.scale, m = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.45), new THREE.MeshBasicMaterial({ color: '#0aa5a0', depthTest: false, transparent: true }));
+    const s = (/(Thumb|Index|Middle|Ring|Little|Toe\d)Tip$/.test(n) ? 0.013 : 0.045) * rig.scale, m = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.45), new THREE.MeshBasicMaterial({ color: '#0aa5a0', depthTest: false, transparent: true }));
     m.renderOrder = 11; return rig.attach(n, m);
   });
   kunai = createKunai(rig.scale); rig.attach('rightSocketGrip', kunai);
@@ -118,9 +118,9 @@ const names = {
   UpperArm: { x: 'Rotation du bras', y: 'Avant / arrière', z: 'Lever / baisser' }, Shoulder: { y: 'Avant / arrière', z: 'Hausser' },
   LowerArm: { x: 'Rotation de la paume', y: 'Pliure' }, Hand: { x: 'Rotation', y: 'Côté', z: 'Pliure' }, UpperLeg: { x: 'Avant / arrière', y: 'Rotation', z: 'Écart' },
   Foot: { x: 'Pointe / flexion', y: 'Rotation', z: 'Bascule' }, ThumbMetacarpal: { x: 'Opposition', y: 'Rapprocher', z: 'Bascule' }, Proximal: { y: 'Écart', z: 'Pliure' },
-  Eye: { x: 'Haut / bas', y: 'Côté' },
+  toe: { x: 'Pliure', y: 'Écart' }, Eye: { x: 'Haut / bas', y: 'Côté' },
 };
-const axisName = (n, a) => { const k = n.replace(/^(left|right)/, ''); return (names[k] ?? (/^(Index|Middle|Ring|Little)Proximal/.test(k) ? names.Proximal : /^[a-z]/.test(n) && !SIDE(n) ? names.trunk : names.hinge))[a] ?? a; };
+const axisName = (n, a) => { const k = n.replace(/^(left|right)/, ''); return (names[k] ?? (/^(Index|Middle|Ring|Little)Proximal/.test(k) ? names.Proximal : /^Toe\dProximal/.test(k) ? names.toe : /^[a-z]/.test(n) && !SIDE(n) ? names.trunk : names.hinge))[a] ?? a; };
 function axes() {
   const j = jointOf(state.joint), e = new THREE.Euler().setFromQuaternion(rig.bones[state.joint].quaternion, j.order), box = $('axes');
   box.replaceChildren();
@@ -220,7 +220,7 @@ function frame() {
   wind.set(0, 0, state.pose ? 0 : -(c.speed ?? 0) * 6);
   for (const r of kit.ribbons) r.update(dt, wind);
   ring.visible = state.tab === 'joints';
-  if (ring.visible) { rig.bones[state.joint].getWorldPosition(ring.position); ring.scale.setScalar((/Thumb|Index|Middle|Ring|Little|Eye|Lid|Brow/.test(state.joint) ? 0.012 : 0.05) * rig.scale); }
+  if (ring.visible) { rig.bones[state.joint].getWorldPosition(ring.position); ring.scale.setScalar((/Thumb|Index|Middle|Ring|Little|Toe\d|Eye|Lid|Brow/.test(state.joint) ? 0.012 : 0.05) * rig.scale); }
   orbit.update(); renderer.render(scene, camera);
 }
 const LABEL = (e) => ({ pas: 'Pas', decollage: 'Décollage', atterrissage: 'Atterrissage', invulnerable: 'Invulnérable', garde: 'Garde levée', coup: `Coup porté, force ${e.force}`, lacher: 'Kunai lâché', signe: e.signe, technique: 'Technique !', charge: 'Charge', 'au-sol': 'Au sol' }[e.type]);

@@ -1,5 +1,6 @@
 // Corps d'essai : un mannequin articulé, une pièce par os. À remplacer par tes propres personnages.
 import * as THREE from 'three';
+import { toeSegments } from './rig.js';
 
 class Parts {
   constructor(rig) { this.rig = rig; this.idx = Object.fromEntries(rig.skeleton.bones.map((b, i) => [b.name, i])); this.list = []; }
@@ -156,7 +157,13 @@ export function createMannequin(rig, { skin = SKIN, joint = JOINT } = {}) {
     const heel = [ft[0], 0.036 * S * fs, ft[2] - 0.028 * S * fs];
     T(s + 'Foot', heel, [to[0], to[1] + 0.004 * S, to[2] - 0.012 * S * fs], [[0, 0.029, 0.032, 0.002], [0.3, 0.032, 0.036, 0.006], [0.7, 0.037, 0.027, 0.003], [1, 0.041, 0.021]], fs, fs, skin, F);
     g.ball(s + 'Toes', to, 0.0195 * S * fs, joint, [1, 1, 1]);
-    T(s + 'Toes', [to[0], to[1] - 0.001 * S, to[2] + 0.012 * S * fs], [to[0], to[1] - 0.004 * S, E(s + 'Toes')[2] - 0.012 * S * fs], [[0, 0.041, 0.019], [1, 0.034, 0.013]], fs, fs, skin, F);
+    T(s + 'Toes', [to[0], to[1] - 0.003 * S, to[2] + 0.004 * S * fs], [to[0], to[1] - 0.008 * S * fs, to[2] + 0.014 * S * fs], [[0, 0.041, 0.018], [1, 0.040, 0.0125]], fs, fs, skin, F);
+    for (const [t, r] of [['Toe1', 0.0122], ['Toe2', 0.0080], ['Toe3', 0.0076], ['Toe4', 0.0072], ['Toe5', 0.0070]])
+      toeSegments(t).forEach((p, i, all) => {
+        const a = R(s + t + p), b = E(s + t + p), q = r * (1 - i * 0.05), at = (x) => a.map((v, j) => v + (b[j] - v) * x);
+        g.ball(s + t + p, a, q * 0.96 * S * fs, joint);
+        T(s + t + p, at(0.18), at(i === all.length - 1 ? 0.75 : 0.86), [[0, q, q * 0.95], [1, q * 0.95, q * 0.88]], fs, fs, skin, F, 10, 0.9);
+      });
   }
   const mesh = g.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }));
   mesh.name = 'Mannequin';
