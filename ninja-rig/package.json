@@ -1,0 +1,11 @@
+{
+  "name": "ninja-rig",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test.mjs && node check-glb.mjs",
+    "export": "node export.mjs",
+    "start": "npx http-server -p 8080 ."
+  },
+  "dependencies": { "three": "0.170.0" }
+}

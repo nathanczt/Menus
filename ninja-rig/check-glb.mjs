@@ -1,0 +1,27 @@
+// Relit ninja-rig.glb avec un chargeur indépendant de l'export et contrôle son contenu.
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createRig, SOCKETS } from './rig.js';
+import { CLIPS, durationOf, sampler } from './clips.js';
+import { solve } from './solver.js';
+
+const b = readFileSync(process.argv[2] ?? 'ninja-rig.glb');
+const g = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
+const rig = createRig(), errors = [];
+for (const n of [...Object.keys(rig.bones), ...Object.keys(SOCKETS)]) if (!g.scene.getObjectByName(n)) errors.push('absent : ' + n);
+for (const n of Object.keys(CLIPS)) if (!g.animations.some((a) => a.name === n)) errors.push('animation absente : ' + n);
+// L'animation relue doit placer les os au même endroit que le solveur.
+const mixer = new THREE.AnimationMixer(g.scene);
+for (const n of ['CourseNinja', 'SaltoArriere', 'Signe_Tigre']) {
+  const a = mixer.clipAction(g.animations.find((c) => c.name === n)), t = Math.round(durationOf(CLIPS[n]) * 15) / 30;
+  a.play(); mixer.setTime(t); solve(rig, sampler(CLIPS[n])(t));
+  g.scene.updateMatrixWorld(true); rig.root.updateMatrixWorld(true);
+  for (const k of ['head', 'leftHand', 'rightIndexDistal', 'leftFoot']) {
+    const d = g.scene.getObjectByName(k).getWorldPosition(new THREE.Vector3()).distanceTo(rig.bones[k].getWorldPosition(new THREE.Vector3()));
+    if (d > 0.01) errors.push(`${n} ${k} : écart ${(d * 100).toFixed(1)} cm`);
+  }
+  a.stop();
+}
+console.log(errors.length ? errors.join('\n') : `GLB OK : ${g.animations.length} animations, ${Object.keys(rig.bones).length} os, ${Object.keys(SOCKETS).length} attaches`);
+process.exit(errors.length ? 1 : 0);
