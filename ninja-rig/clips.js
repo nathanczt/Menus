@@ -42,7 +42,7 @@ const TUCK = pose(AIR, {
   R: { at: [0.32, -0.62, 0.5], f: [-0.3, -0.7, 0.6], p: [-0.4, -0.3, -0.8], elbow: [1, -0.1, -0.2], hand: 'griffe' },
   fL: { at: [0.02, 0.5, 0.3], yaw: 0, pitch: 25 }, fR: { at: [0.02, 0.5, 0.3], yaw: 0, pitch: 25 },
 });
-const STAND = pose(BASE);
+const STAND = pose(BASE, { L: hang(1, 9), R: hang(1, 9) });
 
 // ---- Cycles de locomotion : les deux jambes suivent la même trajectoire, décalées d'un demi-cycle ----
 function gait(T, base, stride, body) {
@@ -56,9 +56,51 @@ function gait(T, base, stride, body) {
   }
   return keys;
 }
-// [avant, hauteur, talon levé] : appui de 0 à 3 (walk) puis passage de jambe
-const WALK = [[0.36, 0, -16], [0.18, 0, 0], [0, 0, 0], [-0.18, 0, 6], [-0.36, 0, 32], [-0.26, 0.09, 48], [0.04, 0.07, 14], [0.3, 0.04, -12]];
+// [avant, hauteur, talon levé]
 const SPRINT = [[0.30, 0.02, 0], [0.0, 0, 6], [-0.34, 0, 36], [-0.62, 0.16, 70], [-0.52, 0.42, 82], [-0.1, 0.42, 60], [0.36, 0.34, 22], [0.5, 0.16, 2]];
+
+// ---- Bras relâché : un pendule (angle d'épaule vers l'avant, pliure du coude), sans cible à viser ----
+function hang(swing, flex, { out = 7, chest = 0 } = {}) {
+  const r = Math.PI / 180, dir = (a, o) => [Math.sin(o * r), -Math.cos(a * r) * Math.cos(o * r), Math.sin(a * r)];
+  const up = dir(swing, out), low = dir(swing + flex, out * 0.35), sh = [0.33, -0.022, 0.3 * Math.sin(chest * r)];
+  return { at: sh.map((c, i) => c + 0.53 * up[i] + 0.47 * low[i]), f: dir(swing + flex * 1.15, 1), p: [-1, 0, -0.35],
+    elbow: [0.3, -Math.sin(swing * r), -Math.cos(swing * r)], hand: 'repos' };
+}
+
+// ---- Marche : déroulé du pied (talon, plante, orteils), poids porté d'une jambe sur l'autre, bras en pendule ----
+const STANCE = 0.6; // part du cycle où le pied est au sol
+const ROLL = [[0, -15], [0.1, 0], [0.28, 0], [0.63, 48], [1, -15]];
+const LIFT = [[0, 0], [0.56, 0], [0.76, 0.055], [1, 0]];
+const ease = (tab, u) => {
+  const i = tab.findIndex((k) => k[0] > u), [a, x] = tab[i - 1], [b, y] = tab[i], k = (u - a) / (b - a);
+  return x + (y - x) * k * k * (3 - 2 * k);
+};
+function step(u) {
+  u = ((u % 1) + 1) % 1;
+  const A = 0.33, B = -0.4; // posé loin devant, quitté loin derrière ; vitesse constante au sol, donc pas de glissade
+  let z = A + (B - A) * (u / STANCE);
+  if (u > STANCE) {
+    const k = (u - STANCE) / (1 - STANCE), k2 = k * k, k3 = k2 * k;
+    z = (2 * k3 - 3 * k2 + 1) * B + (k3 - 2 * k2 + k) * -0.3 + (3 * k2 - 2 * k3) * A + (k3 - k2) * -0.12;
+  }
+  return { at: [-0.035, ease(LIFT, u), z], yaw: 6, pitch: ease(ROLL, u) };
+}
+function walk(T, n = 24) {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = (i % n) / n, a = u * Math.PI * 2, { cos, sin } = Math;
+    // Le buste suit le bassin avec un léger retard, les bras suivent le buste, les mains suivent les bras.
+    const pelvis = -7 * cos(a), chest = 6 * cos(a - 0.3), roll = 3 * sin(a + 0.35);
+    return [(i / n) * T, pose(STAND, {
+      hip: [0.026 * sin(a), -0.03 - 0.012 * cos(2 * a - 0.5), 0.006 * sin(2 * a)],
+      hipRot: [3, pelvis, roll], spine: [2 + 1.2 * cos(2 * a - 0.9), chest - pelvis, -roll * 1.35],
+      head: [-4 - 0.8 * cos(2 * a - 1.4), -chest * 0.8, roll * 0.3],
+      // Le bras droit balance un peu moins : deux côtés identiques font mécanique.
+      L: hang(3 - 20 * cos(a - 0.25), 13 - 7 * cos(a - 0.7), { chest: -chest }),
+      R: hang(2 + 16 * cos(a - 0.3), 12 + 6 * cos(a - 0.75), { chest, out: 8 }),
+      fL: step(u), fR: step(u + 0.5),
+    })];
+  });
+}
 
 const signPose = (s) => pose(SEAL, SIGNS[s]);
 const F = (t, type, bone, x) => ({ t, type, bone, ...x });
@@ -69,16 +111,13 @@ const F = (t, type, bone, x) => ({ t, type, bone, ...x });
  */
 export const CLIPS = {
   Repos: { label: 'Repos', group: 'Base', loop: true, keys: [
-    [0, STAND], [1.5, pose(STAND, { hip: [0, -0.016, 0], spine: [-3, 0, 0], head: [2, 0, 0], L: { at: [0.44, -0.91, 0.08] }, R: { at: [0.44, -0.91, 0.08] } })], [3, STAND]] },
+    [0, STAND], [1.5, pose(STAND, { hip: [0, -0.016, 0], spine: [-3, 0, 0], head: [2, 0, 0], L: hang(1.5, 11, { out: 7.5 }), R: hang(1.5, 11, { out: 7.5 }) })], [3, STAND]] },
   Garde: { label: 'Garde', group: 'Base', loop: true, keys: [
     [0, GUARD],
     [0.45, pose(GUARD, { hip: [0.01, -0.125, 0.015], spine: [15, 3, 0], L: { at: [0.2, -0.03, 0.6] }, R: { at: [0.17, -0.11, 0.35] } })],
     [0.9, GUARD]] },
-  Marche: { label: 'Marche', group: 'Base', loop: true, speed: 1.3, keys: gait(1.0, STAND, WALK, (a) => ({
-    hip: [0, -0.045 - 0.018 * Math.cos(2 * a), 0], hipRot: [2, -7 * Math.cos(a), 0], spine: [4, 14 * Math.cos(a), 0], head: [-3, -7 * Math.cos(a), 0],
-    L: { at: [0.42, -0.9, 0.05 - 0.32 * Math.cos(a)], f: [0.05, -1, 0.2 - 0.3 * Math.cos(a)] },
-    R: { at: [0.42, -0.9, 0.05 + 0.32 * Math.cos(a)], f: [0.05, -1, 0.2 + 0.3 * Math.cos(a)] } })),
-    events: [F(0, 'pas', 'leftFoot'), F(0.5, 'pas', 'rightFoot')] },
+  Marche: { label: 'Marche', group: 'Base', loop: true, speed: 0.91, keys: walk(1.1),
+    events: [F(0, 'pas', 'leftFoot'), F(0.55, 'pas', 'rightFoot')] },
   CourseNinja: { label: 'Course ninja', group: 'Base', loop: true, speed: 7, keys: gait(0.52, RUN, SPRINT, (a) => ({
     hip: [0, -0.12 - 0.035 * Math.sin(2 * a), 0], hipRot: [22, -9 * Math.cos(a), 0], spine: [30, 11 * Math.cos(a), 0] })),
     events: [F(0.03, 'pas', 'leftFoot'), F(0.29, 'pas', 'rightFoot')] },

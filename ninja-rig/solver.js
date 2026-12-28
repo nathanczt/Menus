@@ -134,7 +134,9 @@ export function solve(rig, v) {
     const qy = eul([0, yaw, 0]), q = eul([pitch, yaw, 0]);
     // Talon levé : pivot sur l'avant du pied. Pointe levée : pivot sur le talon.
     const flat = new THREE.Vector3(d.hipX + x * d.leg, d.ankle + y * d.leg, z * d.leg);
-    const piv = pitch > 0 ? d.ball.clone() : new THREE.Vector3(0, -d.ankle, d.heelZ);
+    // En l'air, le pivot glisse de l'un à l'autre : un saut donnerait un à-coup au genou.
+    const band = 14 * clamp(y / 0.02, 0, 1), k0 = band > 0.01 ? clamp((pitch + band) / (2 * band), 0, 1) : +(pitch > 0);
+    const piv = new THREE.Vector3(0, -d.ankle, d.heelZ).lerp(d.ball, k0 * k0 * (3 - 2 * k0));
     const T = flat.add(piv.clone().applyQuaternion(qy)).sub(piv.clone().applyQuaternion(q));
     const P = mv(world(side + 'UpperLeg').p), hq = mq(world('hips').q);
     const hipYaw = new THREE.Euler().setFromQuaternion(hq, 'YXZ').y;
