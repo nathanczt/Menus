@@ -22,13 +22,15 @@ const mix = (a, b, t) => { const w = {}; for (const [n, v] of a) w[n] = v * (1 -
 // ---- Veste ----
 const SH = [0.175, 1.40], AX = [0.515, -0.857], A = R.leftUpperArm, ANGLE = Math.atan2(0.857, 0.515), K = 0.82;
 const torsoY = curve([[0.97, 0.985], [1.1, 1.09], [1.40, 1.385], [1.515, 1.478], [1.63, 1.572]]);
-const torso = mirrored(([x, y, z]) => { const k = 0.90 - 0.06 * ss(1.42, 1.50, y); return [x * k, torsoY(y), z * k - 0.004]; });
+/** Largeur du buste : cintrée à la taille, l'ourlet couvre juste la ceinture. */
+const waist = curve([[0.97, 0.80], [1.08, 0.775], [1.22, 0.80], [1.34, 0.835], [1.63, 0.84]]);
+const torso = mirrored(([x, y, z]) => { const k = waist(y); return [x * k, torsoY(y), z * (k + 0.03) - 0.004]; });
 const along = (x, y) => (x - SH[0]) * AX[0] + (y - SH[1]) * AX[1];
 /** Lève le tissu autour de l'épaule : w = 0 bras en A, w = 1 bras en T. */
 const lift = (W) => mirrored(([x, y, z]) => {
   const s = along(x, y), u = (x - SH[0]) * -AX[1] + (y - SH[1]) * AX[0], t = clamp((s - 0.07) / 0.53, 0, 1), c = torso([SH[0], SH[1], 0]);
-  const X = s * K, Y = (u + 0.019 * ss(0, 0.1, s)) * K, a = -ANGLE * (1 - W);
-  return [c[0] + (A[0] - c[0]) * W + X * Math.cos(a) - Y * Math.sin(a), c[1] + (A[1] - c[1]) * W + X * Math.sin(a) + Y * Math.cos(a), (z - 0.045 * t * t) * (0.86 - 0.04 * ss(0, 0.2, s)) + A[2]];
+  const X = s * K, Y = (u + 0.019 * ss(0, 0.1, s)) * (K - 0.13 * ss(0.05, 0.22, s)), a = -ANGLE * (1 - W);
+  return [c[0] + (A[0] - c[0]) * W + X * Math.cos(a) - Y * Math.sin(a), c[1] + (A[1] - c[1]) * W + X * Math.sin(a) + Y * Math.cos(a), (z - 0.045 * t * t) * (0.86 - 0.13 * ss(0, 0.22, s)) + A[2]];
 });
 const sleeve = lift(1);
 const sleeveW = ([x, y, z]) => { const s = x < 0 ? -1 : 1, X = Math.abs(x), Y = clamp(y, A[1] - 0.05, A[1] + 0.04), g = 0.035 * ss(0.22, 0.32, X); return soft([-1, 0, 1].map((k) => [s * Math.min(X + k * g, 0.668), Y, z * 0.3 - 0.007])); };
@@ -58,7 +60,7 @@ function jacket({ min, max }) {
 const CROTCH = 0.655; // entrejambe du modèle d'origine
 const centre = curve([[0.28, 0.142], [0.46, 0.120], [0.66, 0.108], [0.75, 0.101]]);
 const height = curve([[0.28, 0.272], [0.39, 0.400], [0.44, 0.522], [0.58, 0.675], [CROTCH, 0.760], [0.75, 0.830], [0.85, 0.900], [0.96, 0.968], [1.05, 1.043]]);
-const width = curve([[0.3, 0.72], [0.60, 0.76], [0.85, 0.89], [1.05, 0.90]]);
+const width = curve([[0.3, 0.84], [0.45, 0.92], [0.65, 0.92], [0.85, 0.91], [1.05, 0.88]]);
 /** Bord intérieur de la jambe : dans le modèle, puis sur notre corps (1 cm devant l'intérieur de la cuisse). */
 const innerFrom = curve([[0.34, 0.062], [0.37, 0.060], [0.40, 0.040], [0.43, 0.018], [0.47, 0.004], [CROTCH, 0]]);
 const innerTo = curve([[0.32, 0.034], [0.42, 0.033], [0.50, 0.030], [0.60, 0.023], [0.68, 0.014], [0.76, 0.004]]);
